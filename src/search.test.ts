@@ -34,6 +34,7 @@ const expectedParams = (query: string): SearchParams => ({
 	ai_search_options: {
 		retrieval: {
 			max_num_results: 20,
+			return_on_failure: false,
 		},
 	},
 });
@@ -194,11 +195,11 @@ describe('registerSearch', () => {
 		expect(result.content).toEqual([{ type: 'text', text: 'Search rate limit exceeded. Try again in 60 seconds.' }]);
 	});
 
-	test('returns a readable error when searching fails', async () => {
+	test('returns an error result when retrieval fails', async () => {
 		const { server, handler } = createServerStub();
 		const instance = {
 			search: async (): Promise<AiSearchSearchResponse> => {
-				throw new Error('boom');
+				throw new Error('retrieval failed');
 			},
 		} as unknown as AiSearchInstance;
 
@@ -206,7 +207,7 @@ describe('registerSearch', () => {
 		const result = await handler()({ query: 'merge cells' });
 
 		expect(result.isError).toBe(true);
-		expect(result.content).toEqual([{ type: 'text', text: 'Search failed: boom' }]);
+		expect(result.content).toEqual([{ type: 'text', text: 'Search failed: retrieval failed' }]);
 	});
 
 	test('returns structured content when the search succeeds', async () => {

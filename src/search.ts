@@ -82,6 +82,7 @@ export const search = async (searchInstance: AiSearchInstance, query: string): P
 		ai_search_options: {
 			retrieval: {
 				max_num_results: MAX_SEARCH_CHUNKS,
+				return_on_failure: false,
 			},
 		},
 	});
