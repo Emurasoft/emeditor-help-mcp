@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
+import { getItemPath } from './paths';
+import { rateLimitError, shouldReturnRateLimitError } from './rateLimit';
 
 const SearchResponse = z.object({
 	content: z.array(
@@ -12,16 +14,7 @@ const SearchResponse = z.object({
 	),
 });
 
-const getItemPath = (url: string): string => {
-	try {
-		return new URL(url).pathname.replace(/\.html$/, '.md');
-	} catch (_) {
-		const path = url.startsWith('/') ? url : `/${url}`;
-		return path.replace(/\.html$/, '.md');
-	}
-};
-
-const search = async (
+export const search = async (
 	searchInstance: AiSearchInstance,
 	query: string,
 ): Promise<z.infer<typeof SearchResponse>['content']> => {
@@ -35,44 +28,6 @@ const search = async (
 		path: getItemPath(item.item.key),
 		web_url: item.item.key,
 	}));
-};
-
-export const rateLimitResponseObj = {
-	code: -32029,
-	message: 'IP rate limit exceeded',
-	data: {
-		code: 'rate_limited',
-	},
-};
-
-const rateLimitError = {
-	content: [
-		{
-			type: 'text' as const,
-			text: JSON.stringify({
-				error: rateLimitResponseObj,
-			}),
-		},
-	],
-	isError: true,
-};
-
-const shouldReturnRateLimitError = async (rateLimiter: RateLimit, ip: string | null): Promise<boolean> => {
-	if (ip === null) {
-		return false;
-	}
-
-	const { success } = await rateLimiter.limit({ key: ip });
-	if (!success) {
-		// Retry after 1 second
-		await new Promise((resolve) => setTimeout(resolve, 1000));
-		const { success: retrySuccess } = await rateLimiter.limit({ key: ip });
-		if (!retrySuccess) {
-			return true;
-		}
-	}
-
-	return false;
 };
 
 export const registerSearch = (
