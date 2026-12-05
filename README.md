@@ -18,11 +18,11 @@ The MCP server is hosted at `https://help.emeditor.com/mcp`. It does not require
 
 ### Claude
 
-1. Open **Settings** > **Connectors**.
-2. Click **Add**.
-3. In **Add custom connector**, set the name to `EmEditor Help Pages` and set the server URL to `https://help.emeditor.com/mcp`. Click **Continue**.
-4. In **Authentication**, select **No sign-in** and click **Add**.
-5. On the connector page, click **Connect** if prompted.
+1. Open **Customize** > **Plugins**.
+2. Click **Add** > **Add marketplace** and enter `Emurasoft/emeditor-help-mcp`.
+3. Select **EmEditor Help Pages** and install it.
+
+The plugin loads in Claude Code as `emeditor-help-pages@synced` the next time you start a session signed in to the same account.
 
 ### Claude Code (For terminal)
 
@@ -31,8 +31,6 @@ The MCP server is hosted at `https://help.emeditor.com/mcp`. It does not require
 3. Start a new session, or run `/reload-plugins`, and check that the `help` server is connected with `/mcp`.
 
 If you already added the MCP server manually with `claude mcp add`, remove that entry first with `claude mcp remove emeditor-help-pages`. The plugin registers the same endpoint under different tool names, so otherwise you run two copies of the same server.
-
-If you do not want to use the plugin, add the server manually instead: `claude mcp add --transport http emeditor-help-pages https://help.emeditor.com/mcp`.
 
 ### ChatGPT
 
