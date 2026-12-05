@@ -9,6 +9,8 @@ const SNIPPET_MIN_BREAK_CHARS = 200;
 const MAX_SEARCH_CHUNKS = 20;
 const MAX_SEARCH_RESULTS = 10;
 const ELLIPSIS = '…';
+const INVALID_QUERY_MESSAGE =
+	'Invalid search query: the query is empty. Provide search keywords, for example "merge cells".';
 
 const SearchResultSchema = z.object({
 	id: z.string(),
@@ -113,12 +115,17 @@ export const registerSearch = (
 			},
 		},
 		async ({ query }) => {
+			const normalizedQuery = query.trim();
+			if (normalizedQuery === '') {
+				return toolError(INVALID_QUERY_MESSAGE);
+			}
+
 			try {
 				if (await isRateLimited(rateLimiter, ip)) {
 					return toolError(`Search rate limit exceeded. Try again in ${SEARCH_RETRY_AFTER_SECONDS} seconds.`);
 				}
 
-				const content = await search(searchInstance, query);
+				const content = await search(searchInstance, normalizedQuery);
 				return {
 					content: [
 						{
