@@ -6,10 +6,10 @@ const HELP_CONTENT_PATH = `${HELP_CONTENT_DIRECTORY}/`;
 const HELP_SITE_URL = 'https://help.emeditor.com';
 
 const HELP_HOSTNAME = 'help.emeditor.com';
-const EMPTY_PATH_MESSAGE = 'Invalid page path: the path is empty. Pass the path returned by the search tool.';
+export const PAGE_PATH_GUIDANCE = 'Use the search tool to find a valid page path.';
+const EMPTY_PATH_MESSAGE = `Invalid page path: the path is empty. ${PAGE_PATH_GUIDANCE}`;
 
-const invalidPathMessage = (input: string): string =>
-	`Invalid page path: ${input}. Pass a path returned by the search tool or a https://help.emeditor.com page URL.`;
+export const invalidPathMessage = (input: string): string => `Invalid page path: ${input}. ${PAGE_PATH_GUIDANCE}`;
 
 export const normalizePagePath = (input: string): string => {
 	const trimmed = input.trim();

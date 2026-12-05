@@ -148,16 +148,16 @@ describe('normalizePagePath', () => {
 
 	test('rejects a URL from another host', () => {
 		expect(() => normalizePagePath('https://example.com/ja/cmd/csv/combine_lines.html')).toThrow(
-			'Invalid page path: https://example.com/ja/cmd/csv/combine_lines.html. Pass a path returned by the search tool or a https://help.emeditor.com page URL.',
+			'Invalid page path: https://example.com/ja/cmd/csv/combine_lines.html. Use the search tool to find a valid page path.',
 		);
 	});
 
 	test('rejects an empty or whitespace-only path', () => {
 		expect(() => normalizePagePath('')).toThrow(
-			'Invalid page path: the path is empty. Pass the path returned by the search tool.',
+			'Invalid page path: the path is empty. Use the search tool to find a valid page path.',
 		);
 		expect(() => normalizePagePath('   ')).toThrow(
-			'Invalid page path: the path is empty. Pass the path returned by the search tool.',
+			'Invalid page path: the path is empty. Use the search tool to find a valid page path.',
 		);
 	});
 });
