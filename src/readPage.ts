@@ -148,24 +148,24 @@ export const readPage = async (path: string, githubToken: string, cache: PageCac
 		throw new Error(unexpectedResponseMessage(path));
 	}
 
-	if (data.encoding === 'base64') {
-		let decoded: string;
-		try {
-			const bytes = Uint8Array.from(atob(data.content), (c) => c.charCodeAt(0));
-			decoded = new TextDecoder().decode(bytes);
-		} catch (error) {
-			throw new Error(unexpectedResponseMessage(path), { cause: error });
-		}
-
-		const content: PageContent = {
-			text: decoded,
-			web_url: transformPageURL(data.html_url),
-		};
-		await cache.set(url, content);
-		return content;
+	if (data.encoding !== 'base64') {
+		throw new Error(unexpectedResponseMessage(path));
 	}
 
-	throw new Error(unexpectedResponseMessage(path));
+	let decoded: string;
+	try {
+		const bytes = Uint8Array.from(atob(data.content), (c) => c.charCodeAt(0));
+		decoded = new TextDecoder().decode(bytes);
+	} catch (error) {
+		throw new Error(unexpectedResponseMessage(path), { cause: error });
+	}
+
+	const content: PageContent = {
+		text: decoded,
+		web_url: transformPageURL(data.html_url),
+	};
+	await cache.set(url, content);
+	return content;
 };
 
 export const registerReadPage = (server: McpServer, githubToken: string, cache: PageCache): void => {
