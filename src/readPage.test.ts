@@ -73,8 +73,7 @@ const pageResponse = (): Response =>
 		type: 'file',
 		content: Buffer.from(markdown, 'utf8').toString('base64'),
 		encoding: 'base64',
-		html_url:
-			'https://github.com/Emurasoft/emurasoft.github.io/blob/main/src/content/help/ja/cmd/csv/combine_lines.md',
+		html_url: 'https://github.com/Emurasoft/emurasoft.github.io/blob/main/src/content/help/ja/cmd/csv/combine_lines.md',
 	});
 
 afterEach(() => {
@@ -132,9 +131,7 @@ describe('readPage', () => {
 
 		const content = await readPage('ja/cmd/csv/combine_lines.md', 'token', cache);
 
-		expect(cache.sets).toEqual([
-			{ key: `${contentsUrl}/src/content/help/ja/cmd/csv/combine_lines.md`, content },
-		]);
+		expect(cache.sets).toEqual([{ key: `${contentsUrl}/src/content/help/ja/cmd/csv/combine_lines.md`, content }]);
 	});
 
 	test('bounds the GitHub request with a timeout signal', async () => {
@@ -280,7 +277,10 @@ describe('registerReadPage', () => {
 
 		expect(result.isError).toBe(true);
 		expect(result.content).toEqual([
-			{ type: 'text', text: 'Page not found: ja/cmd/csv/combine_lines.md. Use the search tool to find a valid page path.' },
+			{
+				type: 'text',
+				text: 'Page not found: ja/cmd/csv/combine_lines.md. Use the search tool to find a valid page path.',
+			},
 		]);
 	});
 });

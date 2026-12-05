@@ -67,9 +67,7 @@ describe('transformPageURL', () => {
 
 describe('getItemPath', () => {
 	test('converts an absolute html URL to a markdown path', () => {
-		expect(getItemPath('https://help.emeditor.com/ja/cmd/csv/combine_lines.html')).toBe(
-			'/ja/cmd/csv/combine_lines.md',
-		);
+		expect(getItemPath('https://help.emeditor.com/ja/cmd/csv/combine_lines.html')).toBe('/ja/cmd/csv/combine_lines.md');
 	});
 
 	test('converts an index html URL to an index markdown path', () => {
