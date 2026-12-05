@@ -194,6 +194,14 @@ describe('readPage errors', () => {
 		);
 	});
 
+	test('explains an invalid path', async () => {
+		expect(await rejectionMessage(readPage('../secret', 'token', createFakeCache()))).toBe(
+			'Invalid page path: ../secret. Use the search tool to find a valid page path.',
+		);
+	});
+});
+
+describe('readPage GitHub errors', () => {
 	test('explains a GitHub rate limit with the retry delay', async () => {
 		stubFetch(
 			new Response('rate limited', {
@@ -255,12 +263,6 @@ describe('readPage errors', () => {
 
 		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
 			'Could not reach GitHub while reading page: a/page.md. network down',
-		);
-	});
-
-	test('explains an invalid path', async () => {
-		expect(await rejectionMessage(readPage('../secret', 'token', createFakeCache()))).toBe(
-			'Invalid page path: ../secret. Use the search tool to find a valid page path.',
 		);
 	});
 });
