@@ -26,7 +26,13 @@ The MCP server is hosted at `https://help.emeditor.com/mcp`. It does not require
 
 ### Claude Code (For terminal)
 
-1. In your terminal, run `claude mcp add --transport http emeditor-help-pages https://help.emeditor.com/mcp`.
+1. In your terminal, add the marketplace: `claude plugin marketplace add Emurasoft/emeditor-help-mcp`.
+2. Install the plugin: `claude plugin install emeditor-help-pages@emurasoft`.
+3. Start a new session, or run `/reload-plugins`, and check that the `help` server is connected with `/mcp`.
+
+If you already added the MCP server manually with `claude mcp add`, remove that entry first with `claude mcp remove emeditor-help-pages`. The plugin registers the same endpoint under different tool names, so otherwise you run two copies of the same server.
+
+If you do not want to use the plugin, add the server manually instead: `claude mcp add --transport http emeditor-help-pages https://help.emeditor.com/mcp`.
 
 ### ChatGPT
 
