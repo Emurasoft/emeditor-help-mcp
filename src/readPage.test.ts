@@ -3,7 +3,7 @@ import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { type PageCache, type PageContent } from './pageCache';
 import { readPage, registerReadPage } from './readPage';
 
-const contentsUrl = 'https://api.github.com/repos/Emurasoft/emurasoft.github.io/contents';
+const helpSiteUrl = 'https://help.emeditor.com';
 const markdown = '# 設定\n\nHello';
 const originalFetch = globalThis.fetch;
 
@@ -68,13 +68,8 @@ const stubRejectingFetch = (error: unknown): void => {
 	});
 };
 
-const pageResponse = (): Response =>
-	Response.json({
-		type: 'file',
-		content: Buffer.from(markdown, 'utf8').toString('base64'),
-		encoding: 'base64',
-		html_url: 'https://github.com/Emurasoft/emurasoft.github.io/blob/main/src/content/help/ja/cmd/csv/combine_lines.md',
-	});
+const pageResponse = (text: string = markdown): Response =>
+	new Response(text, { headers: { 'content-type': 'text/markdown; charset=utf-8' } });
 
 afterEach(() => {
 	Reflect.set(globalThis, 'fetch', originalFetch);
@@ -93,25 +88,33 @@ const rejectionMessage = async (promise: Promise<unknown>): Promise<string> => {
 };
 
 describe('readPage', () => {
-	test('fetches, decodes, and transforms a page', async () => {
+	test('fetches a page as markdown', async () => {
 		const captured = stubFetch(pageResponse());
 
-		const content = await readPage('ja/cmd/csv/combine_lines.md', 'secret-token', createFakeCache());
+		const content = await readPage('ja/cmd/csv/combine_lines.md', createFakeCache());
 
-		expect(captured.url).toBe(`${contentsUrl}/src/content/help/ja/cmd/csv/combine_lines.md`);
-		expect(captured.headers?.get('authorization')).toBe('Bearer secret-token');
+		expect(captured.url).toBe(`${helpSiteUrl}/ja/cmd/csv/combine_lines.md`);
 		expect(captured.headers?.get('user-agent')).toBe('emeditor-help-mcp');
-		expect(captured.headers?.get('accept')).toBe('application/vnd.github.object+json');
+		expect(captured.headers?.get('accept')).toBe('text/markdown');
+		expect(captured.headers?.has('authorization')).toBe(false);
 		expect(content).toEqual({
 			text: markdown,
-			web_url: 'https://help.emeditor.com/ja/cmd/csv/combine_lines.html',
+			web_url: `${helpSiteUrl}/ja/cmd/csv/combine_lines`,
 		});
 	});
 
-	test('returns cached content without calling GitHub', async () => {
+	test('returns a section page with a trailing-slash url', async () => {
+		stubFetch(pageResponse());
+
+		const content = await readPage('en/cmd/index.md', createFakeCache());
+
+		expect(content.web_url).toBe(`${helpSiteUrl}/en/cmd/`);
+	});
+
+	test('returns cached content without calling the help site', async () => {
 		const cached: PageContent = {
 			text: 'cached page',
-			web_url: 'https://help.emeditor.com/cached.html',
+			web_url: 'https://help.emeditor.com/cached',
 		};
 		let fetchCalled = false;
 		Reflect.set(globalThis, 'fetch', async (): Promise<Response> => {
@@ -119,25 +122,25 @@ describe('readPage', () => {
 			return new Response('unexpected');
 		});
 
-		const content = await readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache(cached));
+		const content = await readPage('ja/cmd/csv/combine_lines.md', createFakeCache(cached));
 
 		expect(content).toEqual(cached);
 		expect(fetchCalled).toBe(false);
 	});
 
-	test('stores the decoded page in the cache', async () => {
+	test('stores the page in the cache under the markdown url', async () => {
 		const cache = createFakeCache();
 		stubFetch(pageResponse());
 
-		const content = await readPage('ja/cmd/csv/combine_lines.md', 'token', cache);
+		const content = await readPage('ja/cmd/csv/combine_lines.md', cache);
 
-		expect(cache.sets).toEqual([{ key: `${contentsUrl}/src/content/help/ja/cmd/csv/combine_lines.md`, content }]);
+		expect(cache.sets).toEqual([{ key: `${helpSiteUrl}/ja/cmd/csv/combine_lines.md`, content }]);
 	});
 
-	test('bounds the GitHub request with a timeout signal', async () => {
+	test('bounds the request with a timeout signal', async () => {
 		const captured = stubFetch(pageResponse());
 
-		await readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache());
+		await readPage('ja/cmd/csv/combine_lines.md', createFakeCache());
 
 		expect(captured.signal).toBeInstanceOf(AbortSignal);
 		expect(captured.signal?.aborted).toBe(false);
@@ -148,7 +151,7 @@ describe('readPage', () => {
 		timeoutError.name = 'TimeoutError';
 		stubRejectingFetch(timeoutError);
 
-		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', createFakeCache()))).toBe(
 			'Reading the page timed out: ja/cmd/csv/combine_lines.md. Try again later.',
 		);
 	});
@@ -158,111 +161,32 @@ describe('readPage errors', () => {
 	test('rejects a missing page with search guidance', async () => {
 		stubFetch(new Response('not found', { status: 404, statusText: 'Not Found' }));
 
-		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', createFakeCache()))).toBe(
 			'Page not found: ja/cmd/csv/combine_lines.md. Use the search tool to find a valid page path.',
 		);
 	});
 
-	test('rejects directories with search guidance', async () => {
-		stubFetch(Response.json({ type: 'dir' }));
+	test('rejects a response that is not markdown', async () => {
+		stubFetch(new Response('<html></html>', { headers: { 'content-type': 'text/html' } }));
 
-		expect(await rejectionMessage(readPage('ja', 'token', createFakeCache()))).toBe(
-			'Not a page: ja refers to a directory. Use the search tool to find a valid page path.',
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', createFakeCache()))).toBe(
+			'Unexpected response from the help site while reading page: ja/cmd/csv/combine_lines.md.',
 		);
 	});
 
-	test('rejects a response missing file fields', async () => {
-		stubFetch(Response.json({ type: 'file' }));
-
-		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
-			'Unexpected response from GitHub while reading page: ja/cmd/csv/combine_lines.md.',
-		);
-	});
-
-	test('rejects an unsupported encoding', async () => {
-		stubFetch(
-			Response.json({
-				type: 'file',
-				content: 'abc',
-				encoding: 'utf-8',
-				html_url: `${contentsUrl}/src/content/help/ja/cmd/csv/combine_lines.md`,
-			}),
-		);
-
-		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
-			'Unexpected response from GitHub while reading page: ja/cmd/csv/combine_lines.md.',
-		);
-	});
-
-	test('explains an invalid path', async () => {
-		expect(await rejectionMessage(readPage('../secret', 'token', createFakeCache()))).toBe(
-			'Invalid page path: ../secret. Use the search tool to find a valid page path.',
-		);
-	});
-});
-
-describe('readPage GitHub errors', () => {
-	test('explains a GitHub rate limit with the retry delay', async () => {
-		stubFetch(
-			new Response('rate limited', {
-				status: 403,
-				statusText: 'Forbidden',
-				headers: {
-					'x-ratelimit-remaining': '0',
-					'retry-after': '30',
-				},
-			}),
-		);
-
-		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
-			'GitHub API rate limit reached. Try again in 30 seconds.',
-		);
-	});
-
-	test('uses the reset header when the retry-after header is absent', async () => {
-		const reset = Math.floor(Date.now() / 1000) + 120;
-		stubFetch(
-			new Response('rate limited', {
-				status: 429,
-				statusText: 'Too Many Requests',
-				headers: { 'x-ratelimit-reset': String(reset) },
-			}),
-		);
-
-		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toMatch(
-			/^GitHub API rate limit reached\. Try again in \d+ seconds\.$/,
-		);
-	});
-
-	test('uses a later-retry message when no delay is available', async () => {
-		stubFetch(new Response('rate limited', { status: 429, statusText: 'Too Many Requests' }));
-
-		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
-			'GitHub API rate limit reached. Try again later.',
-		);
-	});
-
-	test('explains a permission failure', async () => {
-		stubFetch(new Response('forbidden', { status: 403, statusText: 'Forbidden' }));
-
-		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
-			'GitHub denied access (403) while reading page: ja/cmd/csv/combine_lines.md.',
-		);
-	});
-
-	test('explains an unexpected GitHub status', async () => {
+	test('explains an unexpected status', async () => {
 		stubFetch(new Response('boom', { status: 500, statusText: 'Internal Server Error' }));
 
-		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
-			'GitHub API error 500 Internal Server Error while reading page: ja/cmd/csv/combine_lines.md.',
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', createFakeCache()))).toBe(
+			'Help site returned 500 Internal Server Error while reading page: ja/cmd/csv/combine_lines.md.',
 		);
 	});
 
-	test('explains an unreachable GitHub', async () => {
+	test('explains an unreachable help site', async () => {
 		stubRejectingFetch(new Error('network down'));
 
-		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
-			'Could not reach GitHub while reading page: ja/cmd/csv/combine_lines.md. network down',
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', createFakeCache()))).toBe(
+			'Could not reach the help site while reading page: ja/cmd/csv/combine_lines.md. network down',
 		);
 	});
 });
@@ -272,7 +196,7 @@ describe('registerReadPage', () => {
 		stubFetch(new Response('not found', { status: 404, statusText: 'Not Found' }));
 		const { server, handler } = createServerStub();
 
-		registerReadPage(server, 'token', createFakeCache());
+		registerReadPage(server, createFakeCache());
 		const result = await handler()({ path: 'ja/cmd/csv/combine_lines.md' });
 
 		expect(result.isError).toBe(true);
@@ -288,23 +212,33 @@ describe('registerReadPage', () => {
 		const captured = stubFetch(pageResponse());
 		const { server, handler } = createServerStub();
 
-		registerReadPage(server, 'token', createFakeCache());
+		registerReadPage(server, createFakeCache());
 		await handler()({ path: 'https://help.emeditor.com/ja/cmd/csv/combine_lines.html' });
 
-		expect(captured.url).toBe(`${contentsUrl}/src/content/help/ja/cmd/csv/combine_lines.md`);
+		expect(captured.url).toBe(`${helpSiteUrl}/ja/cmd/csv/combine_lines.md`);
+	});
+
+	test('accepts an extensionless help page URL', async () => {
+		const captured = stubFetch(pageResponse());
+		const { server, handler } = createServerStub();
+
+		registerReadPage(server, createFakeCache());
+		await handler()({ path: 'https://help.emeditor.com/en/features/plugins' });
+
+		expect(captured.url).toBe(`${helpSiteUrl}/en/features/plugins.md`);
 	});
 
 	test('treats a trailing slash as index.md', async () => {
 		const captured = stubFetch(pageResponse());
 		const { server, handler } = createServerStub();
 
-		registerReadPage(server, 'token', createFakeCache());
+		registerReadPage(server, createFakeCache());
 		await handler()({ path: '/ja/cmd/csv/' });
 
-		expect(captured.url).toBe(`${contentsUrl}/src/content/help/ja/cmd/csv/index.md`);
+		expect(captured.url).toBe(`${helpSiteUrl}/ja/cmd/csv.md`);
 	});
 
-	test('rejects a URL from another host without calling GitHub', async () => {
+	test('rejects a URL from another host without fetching', async () => {
 		let fetchCalled = false;
 		Reflect.set(globalThis, 'fetch', async (): Promise<Response> => {
 			fetchCalled = true;
@@ -312,7 +246,7 @@ describe('registerReadPage', () => {
 		});
 		const { server, handler } = createServerStub();
 
-		registerReadPage(server, 'token', createFakeCache());
+		registerReadPage(server, createFakeCache());
 		const result = await handler()({ path: 'https://example.com/ja/cmd/csv/combine_lines.html' });
 
 		expect(result.isError).toBe(true);

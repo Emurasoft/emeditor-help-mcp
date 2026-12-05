@@ -18,7 +18,7 @@ This project is a Cloudflare Worker-based MCP server that provides tools to sear
 ## Runtime and configuration
 
 - This project runs as a Cloudflare Worker. Keep worker bindings and deployment settings in `wrangler.jsonc`.
-- `GITHUB_TOKEN` is required at runtime for reading documentation from GitHub. Never commit or output the token.
+- `read_page` fetches Markdown from `https://help.emeditor.com/<lang>/<path>.md`, so reading documentation requires no authentication.
 - The `AI_SEARCH`, `IP_RATE_LIMITER`, and `SEARCH_RATE_LIMITER` bindings are configured by Wrangler and should not be replaced with local hard-coded implementations.
 
 ## Project conventions
