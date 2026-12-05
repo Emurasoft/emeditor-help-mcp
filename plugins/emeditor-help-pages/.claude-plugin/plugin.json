@@ -1,0 +1,17 @@
+{
+	"name": "emeditor-help-pages",
+	"displayName": "EmEditor Help Pages",
+	"description": "Search and read EmEditor help pages from help.emeditor.com.",
+	"author": {
+		"name": "Emurasoft, Inc.",
+		"url": "https://www.emeditor.com"
+	},
+	"homepage": "https://help.emeditor.com",
+	"repository": "https://github.com/Emurasoft/emeditor-help-mcp",
+	"license": "MIT",
+	"keywords": ["emeditor", "help", "documentation", "mcp"],
+	"icon": "./icon.png",
+	"documentationUrl": "https://github.com/Emurasoft/emeditor-help-mcp#readme",
+	"supportUrl": "https://github.com/Emurasoft/emeditor-help-mcp/issues",
+	"privacyPolicyUrl": "https://www.emeditor.com/about/privacy-policy/"
+}

@@ -1,0 +1,16 @@
+{
+	"name": "emurasoft",
+	"description": "EmEditor plugins for Claude Code",
+	"owner": {
+		"name": "Emurasoft, Inc.",
+		"url": "https://www.emeditor.com"
+	},
+	"plugins": [
+		{
+			"name": "emeditor-help-pages",
+			"source": "./plugins/emeditor-help-pages",
+			"description": "Search and read EmEditor help pages",
+			"category": "documentation"
+		}
+	]
+}
