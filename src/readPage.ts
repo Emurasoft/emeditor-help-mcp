@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
 import { pageContentSchema, type PageCache, type PageContent } from './pageCache';
-import { getURL, transformPageURL } from './paths';
+import { getURL, normalizePagePath, transformPageURL } from './paths';
 import { toErrorMessage, toolError } from './toolError';
 
 const ReadPageResponse = z.object({
@@ -175,7 +175,11 @@ export const registerReadPage = (server: McpServer, githubToken: string, cache: 
 			title: 'Read page',
 			description: 'Read the contents of a help page',
 			inputSchema: z.object({
-				path: z.string(),
+				path: z
+					.string()
+					.describe(
+						'Path of the help page, as returned in the "path" field of a search result (for example "/en/features/merge_cells.md"). A https://help.emeditor.com page URL is also accepted.',
+					),
 			}),
 			outputSchema: ReadPageResponse,
 			annotations: {
@@ -187,7 +191,7 @@ export const registerReadPage = (server: McpServer, githubToken: string, cache: 
 		},
 		async ({ path }) => {
 			try {
-				const content = await readPage(path, githubToken, cache);
+				const content = await readPage(normalizePagePath(path), githubToken, cache);
 				return {
 					content: [
 						{
