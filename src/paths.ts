@@ -1,7 +1,18 @@
+const REPO_CONTENTS_URL = 'https://api.github.com/repos/Emurasoft/emurasoft.github.io/contents';
+const REPO_CONTENTS_PATH = '/repos/Emurasoft/emurasoft.github.io/contents';
+const REPO_BLOB_PREFIX = '/Emurasoft/emurasoft.github.io/blob/main/';
+const HELP_CONTENT_DIRECTORY = 'src/content/help';
+const HELP_CONTENT_PATH = `${HELP_CONTENT_DIRECTORY}/`;
+const HELP_SITE_URL = 'https://help.emeditor.com';
+
 export const getURL = (path: string): string => {
-	const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-	const url = new URL(`https://api.github.com/repos/Emurasoft/emurasoft.github.io/contents${normalizedPath}`);
-	if (!url.pathname.startsWith('/repos/Emurasoft/emurasoft.github.io/contents/')) {
+	let normalizedPath = path;
+	if (!normalizedPath.startsWith('/')) {
+		normalizedPath = `/${normalizedPath}`;
+	}
+
+	const url = new URL(`${REPO_CONTENTS_URL}/${HELP_CONTENT_DIRECTORY}${normalizedPath}`);
+	if (!url.pathname.startsWith(`${REPO_CONTENTS_PATH}/${HELP_CONTENT_PATH}`)) {
 		throw new Error(`invalid path: ${path}`);
 	}
 
@@ -10,14 +21,29 @@ export const getURL = (path: string): string => {
 
 export const transformPageURL = (html_url: string): string => {
 	const url = new URL(html_url);
-	const prefix = '/Emurasoft/emurasoft.github.io/blob/main/';
-	if (!url.pathname.startsWith(prefix)) {
+	if (!url.pathname.startsWith(REPO_BLOB_PREFIX)) {
 		return html_url;
 	}
-	let path = url.pathname.slice(prefix.length);
-	path = path.replace(/index\.md$/, '');
-	path = path.replace(/\.md$/, '.html');
-	return `https://help.emeditor.com/${path}`;
+
+	const repoPath = url.pathname.slice(REPO_BLOB_PREFIX.length);
+	if (!repoPath.startsWith(HELP_CONTENT_PATH)) {
+		return html_url;
+	}
+
+	const pagePath = repoPath.slice(HELP_CONTENT_PATH.length);
+	if (pagePath === 'index.md') {
+		return `${HELP_SITE_URL}/`;
+	}
+
+	if (pagePath.endsWith('/index.md')) {
+		return `${HELP_SITE_URL}/${pagePath.replace(/index\.md$/, '')}`;
+	}
+
+	if (pagePath.endsWith('.md')) {
+		return `${HELP_SITE_URL}/${pagePath.replace(/\.md$/, '.html')}`;
+	}
+
+	return html_url;
 };
 
 export const getItemPath = (url: string): string => {

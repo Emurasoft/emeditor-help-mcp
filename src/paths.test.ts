@@ -2,21 +2,29 @@ import { describe, expect, test } from 'bun:test';
 import { getItemPath, getURL, transformPageURL } from './paths';
 
 const contentsUrl = 'https://api.github.com/repos/Emurasoft/emurasoft.github.io/contents';
-const githubBlobUrl = 'https://github.com/Emurasoft/emurasoft.github.io/blob/main';
+const helpContentUrl = `${contentsUrl}/src/content/help`;
+const githubBlobUrl = 'https://github.com/Emurasoft/emurasoft.github.io/blob/main/src/content/help';
+const helpSiteUrl = 'https://help.emeditor.com';
 
 describe('getURL', () => {
 	test('normalizes relative and leading-slash paths', () => {
-		const expected = `${contentsUrl}/a/b.md`;
-		expect(getURL('a/b.md')).toBe(expected);
-		expect(getURL('/a/b.md')).toBe(expected);
+		const expected = `${helpContentUrl}/ja/cmd/csv/combine_lines.md`;
+		expect(getURL('ja/cmd/csv/combine_lines.md')).toBe(expected);
+		expect(getURL('/ja/cmd/csv/combine_lines.md')).toBe(expected);
 	});
 
 	test('accepts a query string because only the pathname is checked', () => {
-		expect(getURL('page.md?ref=main')).toBe(`${contentsUrl}/page.md?ref=main`);
+		expect(getURL('ja/cmd/csv/combine_lines.md?ref=main')).toBe(
+			`${helpContentUrl}/ja/cmd/csv/combine_lines.md?ref=main`,
+		);
 	});
 
 	test('rejects path traversal', () => {
 		expect(() => getURL('../secret')).toThrow('invalid path: ../secret');
+	});
+
+	test('rejects a path that escapes the help content directory', () => {
+		expect(() => getURL('ja/../../../secret')).toThrow('invalid path: ja/../../../secret');
 	});
 });
 
@@ -26,42 +34,83 @@ describe('transformPageURL', () => {
 		expect(transformPageURL(url)).toBe(url);
 	});
 
-	test('converts a markdown page to an html help URL', () => {
-		expect(transformPageURL(`${githubBlobUrl}/a/page.md`)).toBe('https://help.emeditor.com/a/page.html');
+	test('converts a real markdown page to an html help URL', () => {
+		expect(transformPageURL(`${githubBlobUrl}/ja/cmd/csv/combine_lines.md`)).toBe(
+			`${helpSiteUrl}/ja/cmd/csv/combine_lines.html`,
+		);
 	});
 
 	test('strips index.md to produce a directory URL', () => {
-		expect(transformPageURL(`${githubBlobUrl}/a/index.md`)).toBe('https://help.emeditor.com/a/');
+		expect(transformPageURL(`${githubBlobUrl}/en/dlg/configurations/index.md`)).toBe(
+			`${helpSiteUrl}/en/dlg/configurations/`,
+		);
+		expect(transformPageURL(`${githubBlobUrl}/en/index.md`)).toBe(`${helpSiteUrl}/en/`);
+		expect(transformPageURL(`${githubBlobUrl}/index.md`)).toBe(`${helpSiteUrl}/`);
 	});
 
-	test('truncates any filename ending in index.md', () => {
-		// Current behavior: the /index\.md$/ regex matches the suffix of myindex.md.
-		expect(transformPageURL(`${githubBlobUrl}/a/myindex.md`)).toBe('https://help.emeditor.com/a/my');
+	test('keeps any filename ending in index.md intact', () => {
+		expect(transformPageURL(`${githubBlobUrl}/en/macro/match/first_index.md`)).toBe(
+			`${helpSiteUrl}/en/macro/match/first_index.html`,
+		);
+	});
+
+	test('returns repository files outside the help directory unchanged', () => {
+		const url = 'https://github.com/Emurasoft/emurasoft.github.io/blob/main/astro.config.ts';
+		expect(transformPageURL(url)).toBe(url);
+	});
+
+	test('returns non-markdown files under the help directory unchanged', () => {
+		const url = `${githubBlobUrl}/ja/cmd/csv/combine_lines.txt`;
+		expect(transformPageURL(url)).toBe(url);
 	});
 });
 
 describe('getItemPath', () => {
 	test('converts an absolute html URL to a markdown path', () => {
-		expect(getItemPath('https://help.emeditor.com/a/b.html')).toBe('/a/b.md');
+		expect(getItemPath('https://help.emeditor.com/ja/cmd/csv/combine_lines.html')).toBe('/ja/cmd/csv/combine_lines.md');
+	});
+
+	test('converts an index html URL to an index markdown path', () => {
+		expect(getItemPath('https://help.emeditor.com/en/dlg/configurations/index.html')).toBe(
+			'/en/dlg/configurations/index.md',
+		);
 	});
 
 	test('drops the query from an absolute URL', () => {
 		// Current behavior: URL.pathname excludes the query.
-		expect(getItemPath('https://help.emeditor.com/a/b.html?x=1')).toBe('/a/b.md');
+		expect(getItemPath('https://help.emeditor.com/ja/cmd/csv/combine_lines.html?x=1')).toBe(
+			'/ja/cmd/csv/combine_lines.md',
+		);
 	});
 
 	test('converts relative and leading-slash paths', () => {
-		expect(getItemPath('a/b.html')).toBe('/a/b.md');
-		expect(getItemPath('/a/b.html')).toBe('/a/b.md');
+		expect(getItemPath('ja/cmd/csv/combine_lines.html')).toBe('/ja/cmd/csv/combine_lines.md');
+		expect(getItemPath('/ja/cmd/csv/combine_lines.html')).toBe('/ja/cmd/csv/combine_lines.md');
 	});
 
 	test('is case-sensitive about the extension', () => {
-		expect(getItemPath('https://help.emeditor.com/a/b.HTML')).toBe('/a/b.HTML');
+		expect(getItemPath('https://help.emeditor.com/ja/cmd/csv/combine_lines.HTML')).toBe(
+			'/ja/cmd/csv/combine_lines.HTML',
+		);
 	});
 
 	test('does not strip .html when a relative path has a query', () => {
 		// Current behavior: the fallback branch only matches a trailing .html,
 		// so this is asymmetric with the absolute URL case above.
-		expect(getItemPath('/a/b.html?x=1')).toBe('/a/b.html?x=1');
+		expect(getItemPath('/ja/cmd/csv/combine_lines.html?x=1')).toBe('/ja/cmd/csv/combine_lines.html?x=1');
+	});
+});
+
+describe('recorded live pair', () => {
+	const searchPath = '/ja/cmd/csv/combine_lines.md';
+	const recordedContentsURL = `${helpContentUrl}/ja/cmd/csv/combine_lines.md`;
+	const recordedBlobURL =
+		'https://github.com/Emurasoft/emurasoft.github.io/blob/main/src/content/help/ja/cmd/csv/combine_lines.md';
+	const recordedHelpURL = 'https://help.emeditor.com/ja/cmd/csv/combine_lines.html';
+
+	test('maps the search path to the repository and back', () => {
+		expect(getURL(searchPath)).toBe(recordedContentsURL);
+		expect(transformPageURL(recordedBlobURL)).toBe(recordedHelpURL);
+		expect(getItemPath(recordedHelpURL)).toBe(searchPath);
 	});
 });

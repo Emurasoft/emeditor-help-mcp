@@ -73,7 +73,7 @@ const pageResponse = (): Response =>
 		type: 'file',
 		content: Buffer.from(markdown, 'utf8').toString('base64'),
 		encoding: 'base64',
-		html_url: 'https://github.com/Emurasoft/emurasoft.github.io/blob/main/a/page.md',
+		html_url: 'https://github.com/Emurasoft/emurasoft.github.io/blob/main/src/content/help/ja/cmd/csv/combine_lines.md',
 	});
 
 afterEach(() => {
@@ -96,15 +96,15 @@ describe('readPage', () => {
 	test('fetches, decodes, and transforms a page', async () => {
 		const captured = stubFetch(pageResponse());
 
-		const content = await readPage('a/page.md', 'secret-token', createFakeCache());
+		const content = await readPage('ja/cmd/csv/combine_lines.md', 'secret-token', createFakeCache());
 
-		expect(captured.url).toBe(`${contentsUrl}/a/page.md`);
+		expect(captured.url).toBe(`${contentsUrl}/src/content/help/ja/cmd/csv/combine_lines.md`);
 		expect(captured.headers?.get('authorization')).toBe('Bearer secret-token');
 		expect(captured.headers?.get('user-agent')).toBe('emeditor-help-mcp');
 		expect(captured.headers?.get('accept')).toBe('application/vnd.github.object+json');
 		expect(content).toEqual({
 			text: markdown,
-			web_url: 'https://help.emeditor.com/a/page.html',
+			web_url: 'https://help.emeditor.com/ja/cmd/csv/combine_lines.html',
 		});
 	});
 
@@ -119,7 +119,7 @@ describe('readPage', () => {
 			return new Response('unexpected');
 		});
 
-		const content = await readPage('a/page.md', 'token', createFakeCache(cached));
+		const content = await readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache(cached));
 
 		expect(content).toEqual(cached);
 		expect(fetchCalled).toBe(false);
@@ -129,15 +129,15 @@ describe('readPage', () => {
 		const cache = createFakeCache();
 		stubFetch(pageResponse());
 
-		const content = await readPage('a/page.md', 'token', cache);
+		const content = await readPage('ja/cmd/csv/combine_lines.md', 'token', cache);
 
-		expect(cache.sets).toEqual([{ key: `${contentsUrl}/a/page.md`, content }]);
+		expect(cache.sets).toEqual([{ key: `${contentsUrl}/src/content/help/ja/cmd/csv/combine_lines.md`, content }]);
 	});
 
 	test('bounds the GitHub request with a timeout signal', async () => {
 		const captured = stubFetch(pageResponse());
 
-		await readPage('a/page.md', 'token', createFakeCache());
+		await readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache());
 
 		expect(captured.signal).toBeInstanceOf(AbortSignal);
 		expect(captured.signal?.aborted).toBe(false);
@@ -148,8 +148,8 @@ describe('readPage', () => {
 		timeoutError.name = 'TimeoutError';
 		stubRejectingFetch(timeoutError);
 
-		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
-			'Reading the page timed out: a/page.md. Try again later.',
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
+			'Reading the page timed out: ja/cmd/csv/combine_lines.md. Try again later.',
 		);
 	});
 });
@@ -158,24 +158,24 @@ describe('readPage errors', () => {
 	test('rejects a missing page with search guidance', async () => {
 		stubFetch(new Response('not found', { status: 404, statusText: 'Not Found' }));
 
-		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
-			'Page not found: a/page.md. Use the search tool to find a valid page path.',
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
+			'Page not found: ja/cmd/csv/combine_lines.md. Use the search tool to find a valid page path.',
 		);
 	});
 
 	test('rejects directories with search guidance', async () => {
 		stubFetch(Response.json({ type: 'dir' }));
 
-		expect(await rejectionMessage(readPage('a', 'token', createFakeCache()))).toBe(
-			'Not a page: a refers to a directory. Use the search tool to find a page path.',
+		expect(await rejectionMessage(readPage('ja', 'token', createFakeCache()))).toBe(
+			'Not a page: ja refers to a directory. Use the search tool to find a page path.',
 		);
 	});
 
 	test('rejects a response missing file fields', async () => {
 		stubFetch(Response.json({ type: 'file' }));
 
-		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
-			'Unexpected response from GitHub while reading page: a/page.md.',
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
+			'Unexpected response from GitHub while reading page: ja/cmd/csv/combine_lines.md.',
 		);
 	});
 
@@ -185,12 +185,12 @@ describe('readPage errors', () => {
 				type: 'file',
 				content: 'abc',
 				encoding: 'utf-8',
-				html_url: `${contentsUrl}/a`,
+				html_url: `${contentsUrl}/src/content/help/ja/cmd/csv/combine_lines.md`,
 			}),
 		);
 
-		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
-			'Unexpected response from GitHub while reading page: a/page.md.',
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
+			'Unexpected response from GitHub while reading page: ja/cmd/csv/combine_lines.md.',
 		);
 	});
 
@@ -214,7 +214,7 @@ describe('readPage GitHub errors', () => {
 			}),
 		);
 
-		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
 			'GitHub API rate limit reached. Try again in 30 seconds.',
 		);
 	});
@@ -229,7 +229,7 @@ describe('readPage GitHub errors', () => {
 			}),
 		);
 
-		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toMatch(
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toMatch(
 			/^GitHub API rate limit reached\. Try again in \d+ seconds\.$/,
 		);
 	});
@@ -237,7 +237,7 @@ describe('readPage GitHub errors', () => {
 	test('uses a later-retry message when no delay is available', async () => {
 		stubFetch(new Response('rate limited', { status: 429, statusText: 'Too Many Requests' }));
 
-		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
 			'GitHub API rate limit reached. Try again later.',
 		);
 	});
@@ -245,24 +245,24 @@ describe('readPage GitHub errors', () => {
 	test('explains a permission failure', async () => {
 		stubFetch(new Response('forbidden', { status: 403, statusText: 'Forbidden' }));
 
-		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
-			'GitHub denied access (403) while reading page: a/page.md.',
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
+			'GitHub denied access (403) while reading page: ja/cmd/csv/combine_lines.md.',
 		);
 	});
 
 	test('explains an unexpected GitHub status', async () => {
 		stubFetch(new Response('boom', { status: 500, statusText: 'Internal Server Error' }));
 
-		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
-			'GitHub API error 500 Internal Server Error while reading page: a/page.md.',
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
+			'GitHub API error 500 Internal Server Error while reading page: ja/cmd/csv/combine_lines.md.',
 		);
 	});
 
 	test('explains an unreachable GitHub', async () => {
 		stubRejectingFetch(new Error('network down'));
 
-		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
-			'Could not reach GitHub while reading page: a/page.md. network down',
+		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', 'token', createFakeCache()))).toBe(
+			'Could not reach GitHub while reading page: ja/cmd/csv/combine_lines.md. network down',
 		);
 	});
 });
@@ -273,11 +273,14 @@ describe('registerReadPage', () => {
 		const { server, handler } = createServerStub();
 
 		registerReadPage(server, 'token', createFakeCache());
-		const result = await handler()({ path: 'a/page.md' });
+		const result = await handler()({ path: 'ja/cmd/csv/combine_lines.md' });
 
 		expect(result.isError).toBe(true);
 		expect(result.content).toEqual([
-			{ type: 'text', text: 'Page not found: a/page.md. Use the search tool to find a valid page path.' },
+			{
+				type: 'text',
+				text: 'Page not found: ja/cmd/csv/combine_lines.md. Use the search tool to find a valid page path.',
+			},
 		]);
 	});
 });
