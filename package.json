@@ -12,14 +12,14 @@
 		"fmt:check": "oxfmt --check"
 	},
 	"dependencies": {
-		"@modelcontextprotocol/server": "2.0.0",
+		"@modelcontextprotocol/server": "2.4.0",
 		"@types/node": "^26.6.11",
-		"agents": "^0.22.0",
-		"oxfmt": "^0.65.0",
+		"agents": "^0.35.0",
+		"oxfmt": "^0.81.0",
 		"oxlint": "^1.96.0",
 		"oxlint-tsgolint": "^7.0.2009",
 		"typescript": "^7.0.2",
 		"wrangler": "^4.171.0",
-		"zod": "4.5.4"
+		"zod": "4.6.7"
 	}
 }
