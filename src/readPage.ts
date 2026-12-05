@@ -1,26 +1,48 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
+import { pageContentSchema, type PageCache, type PageContent } from './pageCache';
 import { getURL, transformPageURL } from './paths';
 
 const ReadPageResponse = z.object({
-	content: z.object({
-		text: z.string(),
-		web_url: z.string(),
-	}),
+	content: pageContentSchema,
 });
 
 const userAgentString = 'emeditor-help-mcp';
+const GITHUB_FETCH_TIMEOUT_MS = 10_000;
 
-export const readPage = async (
-	path: string,
-	githubToken: string,
-): Promise<z.infer<typeof ReadPageResponse>['content']> => {
+const isTimeoutError = (error: unknown): boolean => {
+	if (typeof error !== 'object' || error === null) {
+		return false;
+	}
+	return 'name' in error && error.name === 'TimeoutError';
+};
+
+export const readPage = async (path: string, githubToken: string, cache: PageCache): Promise<PageContent> => {
+	const url = getURL(path);
+
+	const cached = await cache.get(url);
+	if (cached !== null) {
+		return cached;
+	}
+
 	const headers: Record<string, string> = {
 		'User-Agent': userAgentString,
 		Accept: 'application/vnd.github.object+json',
 		Authorization: `Bearer ${githubToken}`,
 	};
-	const response = await fetch(getURL(path), { headers });
+
+	let response: Response;
+	try {
+		response = await fetch(url, {
+			headers,
+			signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
+		});
+	} catch (error) {
+		if (isTimeoutError(error)) {
+			throw new Error('GitHub request timed out', { cause: error });
+		}
+		throw error;
+	}
 
 	if (!response.ok) {
 		throw new Error(`GitHub API error: ${response.status} ${response.statusText}`);
@@ -48,16 +70,18 @@ export const readPage = async (
 	if (data.encoding === 'base64') {
 		const bytes = Uint8Array.from(atob(data.content), (c) => c.charCodeAt(0));
 		const decoded = new TextDecoder().decode(bytes);
-		return {
+		const content: PageContent = {
 			text: decoded,
 			web_url: transformPageURL(data.html_url),
 		};
+		await cache.set(url, content);
+		return content;
 	}
 
 	throw new Error('unexpected GitHub API response format');
 };
 
-export const registerReadPage = (server: McpServer, githubToken: string): void => {
+export const registerReadPage = (server: McpServer, githubToken: string, cache: PageCache): void => {
 	server.registerTool(
 		'read_page',
 		{
@@ -75,7 +99,7 @@ export const registerReadPage = (server: McpServer, githubToken: string): void =
 			},
 		},
 		async ({ path }) => {
-			const content = await readPage(path, githubToken);
+			const content = await readPage(path, githubToken, cache);
 			return {
 				content: [
 					{
