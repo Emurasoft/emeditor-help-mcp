@@ -1,5 +1,31 @@
 import { describe, expect, test } from 'bun:test';
-import { search } from './search';
+import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
+import { registerSearch, search } from './search';
+
+type SearchHandler = (args: { query: string }) => Promise<CallToolResult>;
+
+const createServerStub = (): { server: McpServer; handler: () => SearchHandler } => {
+	let handler: SearchHandler | undefined;
+	const server = {
+		registerTool: (_name: string, _config: unknown, registered: SearchHandler) => {
+			handler = registered;
+		},
+	} as unknown as McpServer;
+
+	return {
+		server,
+		handler: () => {
+			if (handler === undefined) {
+				throw new Error('the search handler was not registered');
+			}
+			return handler;
+		},
+	};
+};
+
+const createFailingLimiter = (): RateLimit => ({
+	limit: async (): Promise<RateLimitOutcome> => ({ success: false }),
+});
 
 describe('search', () => {
 	test('maps chunks to results with markdown paths', async () => {
@@ -47,5 +73,22 @@ describe('search', () => {
 		} as unknown as AiSearchInstance;
 
 		expect(await search(instance, 'x')).toEqual([]);
+	});
+});
+
+describe('registerSearch', () => {
+	test('returns a readable error when the rate limit rejects the call', async () => {
+		const { server, handler } = createServerStub();
+		const instance = {
+			search: async (): Promise<AiSearchSearchResponse> => {
+				throw new Error('search should not run');
+			},
+		} as unknown as AiSearchInstance;
+
+		registerSearch(server, instance, createFailingLimiter(), '1.2.3.4');
+		const result = await handler()({ query: 'merge cells' });
+
+		expect(result.isError).toBe(true);
+		expect(result.content).toEqual([{ type: 'text', text: 'Search rate limit exceeded. Try again in 60 seconds.' }]);
 	});
 });

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
 import { getItemPath } from './paths';
-import { rateLimitError, shouldReturnRateLimitError } from './rateLimit';
+import { isRateLimited, SEARCH_RETRY_AFTER_SECONDS } from './rateLimit';
+import { toolError } from './toolError';
 
 const SearchResponse = z.object({
 	content: z.array(
@@ -53,8 +54,8 @@ export const registerSearch = (
 			},
 		},
 		async ({ query }) => {
-			if (await shouldReturnRateLimitError(rateLimiter, ip)) {
-				return rateLimitError;
+			if (await isRateLimited(rateLimiter, ip)) {
+				return toolError(`Search rate limit exceeded. Try again in ${SEARCH_RETRY_AFTER_SECONDS} seconds.`);
 			}
 
 			const content = await search(searchInstance, query);
