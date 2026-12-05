@@ -1,67 +1,48 @@
 import { describe, expect, test } from 'bun:test';
-import { getItemPath, getURL, normalizePagePath, transformPageURL } from './paths';
+import { getItemPath, getMarkdownURL, normalizePagePath, toWebURL } from './paths';
 
-const contentsUrl = 'https://api.github.com/repos/Emurasoft/emurasoft.github.io/contents';
-const helpContentUrl = `${contentsUrl}/src/content/help`;
-const githubBlobUrl = 'https://github.com/Emurasoft/emurasoft.github.io/blob/main/src/content/help';
 const helpSiteUrl = 'https://help.emeditor.com';
 
-describe('getURL', () => {
-	test('normalizes relative and leading-slash paths', () => {
-		const expected = `${helpContentUrl}/ja/cmd/csv/combine_lines.md`;
-		expect(getURL('ja/cmd/csv/combine_lines.md')).toBe(expected);
-		expect(getURL('/ja/cmd/csv/combine_lines.md')).toBe(expected);
+describe('getMarkdownURL', () => {
+	test('points a leaf page at its markdown asset', () => {
+		const expected = `${helpSiteUrl}/ja/cmd/csv/combine_lines.md`;
+		expect(getMarkdownURL('/ja/cmd/csv/combine_lines.md')).toBe(expected);
+		expect(getMarkdownURL('ja/cmd/csv/combine_lines.md')).toBe(expected);
 	});
 
-	test('accepts a query string because only the pathname is checked', () => {
-		expect(getURL('ja/cmd/csv/combine_lines.md?ref=main')).toBe(
-			`${helpContentUrl}/ja/cmd/csv/combine_lines.md?ref=main`,
-		);
+	test('replaces index.md with the directory markdown file', () => {
+		expect(getMarkdownURL('/en/cmd/index.md')).toBe(`${helpSiteUrl}/en/cmd.md`);
+		expect(getMarkdownURL('/en/dlg/configurations/index.md')).toBe(`${helpSiteUrl}/en/dlg/configurations.md`);
 	});
 
-	test('rejects path traversal', () => {
-		expect(() => getURL('../secret')).toThrow('invalid path: ../secret');
+	test('keeps the language home index.md', () => {
+		expect(getMarkdownURL('/en/index.md')).toBe(`${helpSiteUrl}/en/index.md`);
+		expect(getMarkdownURL('/ja/index.md')).toBe(`${helpSiteUrl}/ja/index.md`);
+		expect(getMarkdownURL('/zh-cn/index.md')).toBe(`${helpSiteUrl}/zh-cn/index.md`);
 	});
 
-	test('rejects a path that escapes the help content directory', () => {
-		expect(() => getURL('ja/../../../secret')).toThrow('invalid path: ja/../../../secret');
+	test('keeps a root index.md', () => {
+		expect(getMarkdownURL('/index.md')).toBe(`${helpSiteUrl}/index.md`);
 	});
 });
 
-describe('transformPageURL', () => {
-	test('returns URLs outside the repository unchanged', () => {
-		const url = 'https://example.com/other/page.md';
-		expect(transformPageURL(url)).toBe(url);
+describe('toWebURL', () => {
+	test('converts a leaf markdown path to a clean url', () => {
+		expect(toWebURL('/ja/cmd/csv/combine_lines.md')).toBe(`${helpSiteUrl}/ja/cmd/csv/combine_lines`);
 	});
 
-	test('converts a real markdown page to an html help URL', () => {
-		expect(transformPageURL(`${githubBlobUrl}/ja/cmd/csv/combine_lines.md`)).toBe(
-			`${helpSiteUrl}/ja/cmd/csv/combine_lines.html`,
-		);
+	test('converts an index page to a trailing-slash directory url', () => {
+		expect(toWebURL('/en/dlg/configurations/index.md')).toBe(`${helpSiteUrl}/en/dlg/configurations/`);
+		expect(toWebURL('/en/index.md')).toBe(`${helpSiteUrl}/en/`);
+		expect(toWebURL('/index.md')).toBe(`${helpSiteUrl}/`);
 	});
 
-	test('strips index.md to produce a directory URL', () => {
-		expect(transformPageURL(`${githubBlobUrl}/en/dlg/configurations/index.md`)).toBe(
-			`${helpSiteUrl}/en/dlg/configurations/`,
-		);
-		expect(transformPageURL(`${githubBlobUrl}/en/index.md`)).toBe(`${helpSiteUrl}/en/`);
-		expect(transformPageURL(`${githubBlobUrl}/index.md`)).toBe(`${helpSiteUrl}/`);
+	test('does not treat a name ending in index.md as an index page', () => {
+		expect(toWebURL('/en/macro/match/first_index.md')).toBe(`${helpSiteUrl}/en/macro/match/first_index`);
 	});
 
-	test('keeps any filename ending in index.md intact', () => {
-		expect(transformPageURL(`${githubBlobUrl}/en/macro/match/first_index.md`)).toBe(
-			`${helpSiteUrl}/en/macro/match/first_index.html`,
-		);
-	});
-
-	test('returns repository files outside the help directory unchanged', () => {
-		const url = 'https://github.com/Emurasoft/emurasoft.github.io/blob/main/astro.config.ts';
-		expect(transformPageURL(url)).toBe(url);
-	});
-
-	test('returns non-markdown files under the help directory unchanged', () => {
-		const url = `${githubBlobUrl}/ja/cmd/csv/combine_lines.txt`;
-		expect(transformPageURL(url)).toBe(url);
+	test('strips a query and fragment', () => {
+		expect(toWebURL('/ja/cmd/csv/combine_lines.md?x=1#section')).toBe(`${helpSiteUrl}/ja/cmd/csv/combine_lines`);
 	});
 });
 
@@ -135,6 +116,11 @@ describe('normalizePagePath', () => {
 		expect(normalizePagePath('https://help.emeditor.com')).toBe('/index.md');
 	});
 
+	test('adds .md to an extensionless path', () => {
+		expect(normalizePagePath('/en/features/plugins')).toBe('/en/features/plugins.md');
+		expect(normalizePagePath('https://help.emeditor.com/en/features/plugins')).toBe('/en/features/plugins.md');
+	});
+
 	test('strips a query and fragment', () => {
 		expect(normalizePagePath('/ja/cmd/csv/combine_lines.md?x=1#section')).toBe('/ja/cmd/csv/combine_lines.md');
 		expect(normalizePagePath('https://help.emeditor.com/ja/cmd/csv/combine_lines.html?x=1#section')).toBe(
@@ -164,14 +150,13 @@ describe('normalizePagePath', () => {
 
 describe('recorded live pair', () => {
 	const searchPath = '/ja/cmd/csv/combine_lines.md';
-	const recordedContentsURL = `${helpContentUrl}/ja/cmd/csv/combine_lines.md`;
-	const recordedBlobURL =
-		'https://github.com/Emurasoft/emurasoft.github.io/blob/main/src/content/help/ja/cmd/csv/combine_lines.md';
-	const recordedHelpURL = 'https://help.emeditor.com/ja/cmd/csv/combine_lines.html';
+	const recordedIndexKey = 'https://help.emeditor.com/ja/cmd/csv/combine_lines.html';
+	const recordedMarkdownURL = `${helpSiteUrl}/ja/cmd/csv/combine_lines.md`;
+	const recordedHelpURL = `${helpSiteUrl}/ja/cmd/csv/combine_lines`;
 
-	test('maps the search path to the repository and back', () => {
-		expect(getURL(searchPath)).toBe(recordedContentsURL);
-		expect(transformPageURL(recordedBlobURL)).toBe(recordedHelpURL);
-		expect(getItemPath(recordedHelpURL)).toBe(searchPath);
+	test('maps the search path to the markdown asset and the help url', () => {
+		expect(getMarkdownURL(searchPath)).toBe(recordedMarkdownURL);
+		expect(toWebURL(searchPath)).toBe(recordedHelpURL);
+		expect(getItemPath(recordedIndexKey)).toBe(searchPath);
 	});
 });
