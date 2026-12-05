@@ -1,26 +1,8 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { createMcpHandler } from 'agents/mcp/server';
 import { registerReadPage } from './readPage';
-import { rateLimitResponseObj, registerSearch } from './search';
-
-const handleRateLimit = async (req: Request): Promise<Response> => {
-	let id: string | number | null = null;
-	try {
-		const body = await req.json<{ id?: string | number }>();
-		if (body.id !== undefined) {
-			id = body.id;
-		}
-	} catch {}
-
-	return Response.json(
-		{
-			jsonrpc: '2.0',
-			id,
-			error: rateLimitResponseObj,
-		},
-		{ status: 429 },
-	);
-};
+import { handleRateLimit } from './rateLimit';
+import { registerSearch } from './search';
 
 const createServer = (): McpServer =>
 	new McpServer(

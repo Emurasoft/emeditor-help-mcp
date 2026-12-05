@@ -7,6 +7,7 @@
 		"dev": "wrangler dev",
 		"start": "wrangler dev",
 		"type-check": "tsc --noEmit",
+		"test": "bun test",
 		"lint": "oxlint --format=github",
 		"lint:fix": "oxlint --fix; oxfmt",
 		"fmt:check": "oxfmt --check"
@@ -21,5 +22,8 @@
 		"typescript": "^7.0.2",
 		"wrangler": "^4.171.0",
 		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.4.4"
 	}
 }

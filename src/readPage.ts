@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
+import { getURL, transformPageURL } from './paths';
 
 const ReadPageResponse = z.object({
 	content: z.object({
@@ -10,29 +11,10 @@ const ReadPageResponse = z.object({
 
 const userAgentString = 'emeditor-help-mcp';
 
-const getURL = (path: string): string => {
-	const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-	const url = new URL(`https://api.github.com/repos/Emurasoft/emurasoft.github.io/contents${normalizedPath}`);
-	if (!url.pathname.startsWith('/repos/Emurasoft/emurasoft.github.io/contents/')) {
-		throw new Error(`invalid path: ${path}`);
-	}
-
-	return url.toString();
-};
-
-const transformPageURL = (html_url: string): string => {
-	const url = new URL(html_url);
-	const prefix = '/Emurasoft/emurasoft.github.io/blob/main/';
-	if (!url.pathname.startsWith(prefix)) {
-		return html_url;
-	}
-	let path = url.pathname.slice(prefix.length);
-	path = path.replace(/index\.md$/, '');
-	path = path.replace(/\.md$/, '.html');
-	return `https://help.emeditor.com/${path}`;
-};
-
-const readPage = async (path: string, githubToken: string): Promise<z.infer<typeof ReadPageResponse>['content']> => {
+export const readPage = async (
+	path: string,
+	githubToken: string,
+): Promise<z.infer<typeof ReadPageResponse>['content']> => {
 	const headers: Record<string, string> = {
 		'User-Agent': userAgentString,
 		Accept: 'application/vnd.github.object+json',
