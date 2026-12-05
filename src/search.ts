@@ -9,8 +9,8 @@ const SearchResponse = z.object({
 		z.object({
 			id: z.string(),
 			score: z.number().describe('Higher score = better match'),
-			path: z.string().describe('Use this path in read_path'),
-			web_url: z.string(),
+			path: z.string().describe('Path of the page. Pass this to read_page.'),
+			web_url: z.string().describe('URL of the page on help.emeditor.com.'),
 		}),
 	),
 });
@@ -43,7 +43,7 @@ export const registerSearch = (
 			title: 'Search',
 			description: 'Search in help pages',
 			inputSchema: z.object({
-				query: z.string(),
+				query: z.string().describe('Search keywords for EmEditor help, for example "merge cells".'),
 			}),
 			outputSchema: SearchResponse,
 			annotations: {

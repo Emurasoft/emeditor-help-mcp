@@ -279,8 +279,49 @@ describe('registerReadPage', () => {
 		expect(result.content).toEqual([
 			{
 				type: 'text',
-				text: 'Page not found: ja/cmd/csv/combine_lines.md. Use the search tool to find a valid page path.',
+				text: 'Page not found: /ja/cmd/csv/combine_lines.md. Use the search tool to find a valid page path.',
 			},
 		]);
+	});
+
+	test('accepts a help page URL', async () => {
+		const captured = stubFetch(pageResponse());
+		const { server, handler } = createServerStub();
+
+		registerReadPage(server, 'token', createFakeCache());
+		await handler()({ path: 'https://help.emeditor.com/ja/cmd/csv/combine_lines.html' });
+
+		expect(captured.url).toBe(`${contentsUrl}/src/content/help/ja/cmd/csv/combine_lines.md`);
+	});
+
+	test('treats a trailing slash as index.md', async () => {
+		const captured = stubFetch(pageResponse());
+		const { server, handler } = createServerStub();
+
+		registerReadPage(server, 'token', createFakeCache());
+		await handler()({ path: '/ja/cmd/csv/' });
+
+		expect(captured.url).toBe(`${contentsUrl}/src/content/help/ja/cmd/csv/index.md`);
+	});
+
+	test('rejects a URL from another host without calling GitHub', async () => {
+		let fetchCalled = false;
+		Reflect.set(globalThis, 'fetch', async (): Promise<Response> => {
+			fetchCalled = true;
+			return new Response('unexpected');
+		});
+		const { server, handler } = createServerStub();
+
+		registerReadPage(server, 'token', createFakeCache());
+		const result = await handler()({ path: 'https://example.com/ja/cmd/csv/combine_lines.html' });
+
+		expect(result.isError).toBe(true);
+		expect(result.content).toEqual([
+			{
+				type: 'text',
+				text: 'Invalid page path: https://example.com/ja/cmd/csv/combine_lines.html. Pass a path returned by the search tool or a https://help.emeditor.com page URL.',
+			},
+		]);
+		expect(fetchCalled).toBe(false);
 	});
 });

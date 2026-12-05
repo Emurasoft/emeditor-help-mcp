@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { getItemPath, getURL, transformPageURL } from './paths';
+import { getItemPath, getURL, normalizePagePath, transformPageURL } from './paths';
 
 const contentsUrl = 'https://api.github.com/repos/Emurasoft/emurasoft.github.io/contents';
 const helpContentUrl = `${contentsUrl}/src/content/help`;
@@ -98,6 +98,67 @@ describe('getItemPath', () => {
 		// Current behavior: the fallback branch only matches a trailing .html,
 		// so this is asymmetric with the absolute URL case above.
 		expect(getItemPath('/ja/cmd/csv/combine_lines.html?x=1')).toBe('/ja/cmd/csv/combine_lines.html?x=1');
+	});
+});
+
+describe('normalizePagePath', () => {
+	test('keeps a canonical search-result path unchanged', () => {
+		expect(normalizePagePath('/ja/cmd/csv/combine_lines.md')).toBe('/ja/cmd/csv/combine_lines.md');
+	});
+
+	test('adds a leading slash', () => {
+		expect(normalizePagePath('ja/cmd/csv/combine_lines.md')).toBe('/ja/cmd/csv/combine_lines.md');
+	});
+
+	test('converts an html path to markdown', () => {
+		expect(normalizePagePath('/ja/cmd/csv/combine_lines.html')).toBe('/ja/cmd/csv/combine_lines.md');
+	});
+
+	test('strips the help origin and converts an html page URL', () => {
+		expect(normalizePagePath('https://help.emeditor.com/ja/cmd/csv/combine_lines.html')).toBe(
+			'/ja/cmd/csv/combine_lines.md',
+		);
+		expect(normalizePagePath('http://help.emeditor.com/ja/cmd/csv/combine_lines.html')).toBe(
+			'/ja/cmd/csv/combine_lines.md',
+		);
+	});
+
+	test('turns a trailing slash into index.md', () => {
+		expect(normalizePagePath('/en/dlg/configurations/')).toBe('/en/dlg/configurations/index.md');
+		expect(normalizePagePath('https://help.emeditor.com/en/dlg/configurations/')).toBe(
+			'/en/dlg/configurations/index.md',
+		);
+	});
+
+	test('turns the help origin into the root index page', () => {
+		expect(normalizePagePath('https://help.emeditor.com/')).toBe('/index.md');
+		expect(normalizePagePath('https://help.emeditor.com')).toBe('/index.md');
+	});
+
+	test('strips a query and fragment', () => {
+		expect(normalizePagePath('/ja/cmd/csv/combine_lines.md?x=1#section')).toBe('/ja/cmd/csv/combine_lines.md');
+		expect(normalizePagePath('https://help.emeditor.com/ja/cmd/csv/combine_lines.html?x=1#section')).toBe(
+			'/ja/cmd/csv/combine_lines.md',
+		);
+	});
+
+	test('trims surrounding whitespace', () => {
+		expect(normalizePagePath('  /ja/cmd/csv/combine_lines.md  ')).toBe('/ja/cmd/csv/combine_lines.md');
+	});
+
+	test('rejects a URL from another host', () => {
+		expect(() => normalizePagePath('https://example.com/ja/cmd/csv/combine_lines.html')).toThrow(
+			'Invalid page path: https://example.com/ja/cmd/csv/combine_lines.html. Pass a path returned by the search tool or a https://help.emeditor.com page URL.',
+		);
+	});
+
+	test('rejects an empty or whitespace-only path', () => {
+		expect(() => normalizePagePath('')).toThrow(
+			'Invalid page path: the path is empty. Pass the path returned by the search tool.',
+		);
+		expect(() => normalizePagePath('   ')).toThrow(
+			'Invalid page path: the path is empty. Pass the path returned by the search tool.',
+		);
 	});
 });
 
