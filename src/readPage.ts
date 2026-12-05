@@ -53,15 +53,13 @@ const readPage = async (path: string, githubToken: string): Promise<z.infer<type
 		throw new Error('not a file');
 	}
 
-	if (
-		!(
-			'content' in data &&
-			typeof data.content === 'string' &&
-			'encoding' in data &&
-			'html_url' in data &&
-			typeof data.html_url === 'string'
-		)
-	) {
+	if (!(
+		'content' in data &&
+		typeof data.content === 'string' &&
+		'encoding' in data &&
+		'html_url' in data &&
+		typeof data.html_url === 'string'
+	)) {
 		throw new Error('invalid GitHub response');
 	}
 
