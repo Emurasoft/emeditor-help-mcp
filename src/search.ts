@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
-import { getItemPath } from './paths';
+import { getItemPath, toWebURL } from './paths';
 import { isRateLimited, SEARCH_RETRY_AFTER_SECONDS } from './rateLimit';
 import { toolError, toErrorMessage } from './toolError';
 
@@ -74,7 +74,7 @@ const toSearchResult = (page: SelectedPage): SearchResult => ({
 	id: page.chunk.id,
 	score: page.chunk.score,
 	path: page.path,
-	web_url: page.chunk.item.key,
+	web_url: toWebURL(page.path),
 	snippet: createSnippet(page.chunk.text),
 });
 

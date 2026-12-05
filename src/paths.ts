@@ -1,12 +1,7 @@
-const REPO_CONTENTS_URL = 'https://api.github.com/repos/Emurasoft/emurasoft.github.io/contents';
-const REPO_CONTENTS_PATH = '/repos/Emurasoft/emurasoft.github.io/contents';
-const REPO_BLOB_PREFIX = '/Emurasoft/emurasoft.github.io/blob/main/';
-const HELP_CONTENT_DIRECTORY = 'src/content/help';
-const HELP_CONTENT_PATH = `${HELP_CONTENT_DIRECTORY}/`;
-const HELP_BLOB_PREFIX = `${REPO_BLOB_PREFIX}${HELP_CONTENT_PATH}`;
 const HELP_SITE_URL = 'https://help.emeditor.com';
-
 const HELP_HOSTNAME = 'help.emeditor.com';
+const LANGUAGE_HOME_PATTERN = /^\/[^/]+\/$/;
+
 export const PAGE_PATH_GUIDANCE = 'Use the search tool to find a valid page path.';
 const EMPTY_PATH_MESSAGE = `Invalid page path: the path is empty. ${PAGE_PATH_GUIDANCE}`;
 
@@ -18,6 +13,15 @@ const withLeadingSlash = (path: string): string => {
 	}
 
 	return `/${path}`;
+};
+
+const stripQueryAndFragment = (path: string): string => {
+	const index = path.search(/[?#]/);
+	if (index === -1) {
+		return path;
+	}
+
+	return path.slice(0, index);
 };
 
 const toMarkdownPath = (path: string): string => path.replace(/\.html$/, '.md');
@@ -43,10 +47,7 @@ export const normalizePagePath = (input: string): string => {
 
 		path = url.pathname;
 	} else {
-		const queryIndex = path.search(/[?#]/);
-		if (queryIndex !== -1) {
-			path = path.slice(0, queryIndex);
-		}
+		path = stripQueryAndFragment(path);
 	}
 
 	if (path === '') {
@@ -59,44 +60,41 @@ export const normalizePagePath = (input: string): string => {
 		path = `${path}index.md`;
 	}
 
-	return toMarkdownPath(path);
+	path = toMarkdownPath(path);
+	if (!path.endsWith('.md')) {
+		path = `${path}.md`;
+	}
+
+	return path;
 };
 
-export const getURL = (path: string): string => {
+export const getMarkdownURL = (path: string): string => {
 	const normalizedPath = withLeadingSlash(path);
 
-	const url = new URL(`${REPO_CONTENTS_URL}/${HELP_CONTENT_DIRECTORY}${normalizedPath}`);
-	if (!url.pathname.startsWith(`${REPO_CONTENTS_PATH}/${HELP_CONTENT_PATH}`)) {
-		throw new Error(`invalid path: ${path}`);
+	if (!normalizedPath.endsWith('/index.md')) {
+		return `${HELP_SITE_URL}${normalizedPath}`;
 	}
 
-	return url.toString();
+	const directory = normalizedPath.slice(0, -'index.md'.length);
+	if (directory === '/' || LANGUAGE_HOME_PATTERN.test(directory)) {
+		return `${HELP_SITE_URL}${normalizedPath}`;
+	}
+
+	return `${HELP_SITE_URL}${directory.slice(0, -1)}.md`;
 };
 
-export const transformPageURL = (html_url: string): string => {
-	const url = new URL(html_url);
-	if (!url.pathname.startsWith(REPO_BLOB_PREFIX)) {
-		return html_url;
+export const toWebURL = (path: string): string => {
+	const normalizedPath = withLeadingSlash(stripQueryAndFragment(path));
+
+	if (normalizedPath.endsWith('/index.md')) {
+		return `${HELP_SITE_URL}${normalizedPath.slice(0, -'index.md'.length)}`;
 	}
 
-	if (!url.pathname.startsWith(HELP_BLOB_PREFIX)) {
-		return html_url;
+	if (normalizedPath.endsWith('.md')) {
+		return `${HELP_SITE_URL}${normalizedPath.slice(0, -'.md'.length)}`;
 	}
 
-	const pagePath = url.pathname.slice(HELP_BLOB_PREFIX.length);
-	if (pagePath === 'index.md') {
-		return `${HELP_SITE_URL}/`;
-	}
-
-	if (pagePath.endsWith('/index.md')) {
-		return `${HELP_SITE_URL}/${pagePath.replace(/index\.md$/, '')}`;
-	}
-
-	if (pagePath.endsWith('.md')) {
-		return `${HELP_SITE_URL}/${pagePath.replace(/\.md$/, '.html')}`;
-	}
-
-	return html_url;
+	return `${HELP_SITE_URL}${normalizedPath}`;
 };
 
 export const getItemPath = (url: string): string => {

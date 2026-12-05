@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
 import { pageContentSchema, type PageCache, type PageContent } from './pageCache';
-import { getURL, invalidPathMessage, normalizePagePath, PAGE_PATH_GUIDANCE, transformPageURL } from './paths';
+import { getMarkdownURL, normalizePagePath, PAGE_PATH_GUIDANCE, toWebURL } from './paths';
 import { toErrorMessage, toolError } from './toolError';
 
 const ReadPageResponse = z.object({
@@ -9,7 +9,7 @@ const ReadPageResponse = z.object({
 });
 
 const userAgentString = 'emeditor-help-mcp';
-const GITHUB_FETCH_TIMEOUT_MS = 10_000;
+const FETCH_TIMEOUT_MS = 10_000;
 
 const isTimeoutError = (error: unknown): boolean => {
 	if (typeof error !== 'object' || error === null) {
@@ -18,157 +18,62 @@ const isTimeoutError = (error: unknown): boolean => {
 	return 'name' in error && error.name === 'TimeoutError';
 };
 
-const resolvePageURL = (path: string): string => {
-	try {
-		return getURL(path);
-	} catch (error) {
-		throw new Error(invalidPathMessage(path), { cause: error });
-	}
-};
-
 const unexpectedResponseMessage = (path: string): string =>
-	`Unexpected response from GitHub while reading page: ${path}.`;
+	`Unexpected response from the help site while reading page: ${path}.`;
 
-const parsePositiveInteger = (value: string | null): number | null => {
-	if (value === null) {
-		return null;
-	}
-
-	const parsed = Number.parseInt(value, 10);
-	if (!Number.isInteger(parsed) || parsed <= 0) {
-		return null;
-	}
-
-	return parsed;
-};
-
-const getRateLimitRetryAfterSeconds = (response: Response): number | null => {
-	const retryAfter = parsePositiveInteger(response.headers.get('retry-after'));
-	if (retryAfter !== null) {
-		return retryAfter;
-	}
-
-	const reset = parsePositiveInteger(response.headers.get('x-ratelimit-reset'));
-	if (reset === null) {
-		return null;
-	}
-
-	return Math.max(1, reset - Math.floor(Date.now() / 1000));
-};
-
-const isRateLimitedByGitHub = (response: Response): boolean => {
-	if (response.status === 429) {
-		return true;
-	}
-
-	return response.status === 403 && response.headers.get('x-ratelimit-remaining') === '0';
-};
-
-const rateLimitMessage = (response: Response): string => {
-	const retryAfterSeconds = getRateLimitRetryAfterSeconds(response);
-	if (retryAfterSeconds === null) {
-		return 'GitHub API rate limit reached. Try again later.';
-	}
-
-	return `GitHub API rate limit reached. Try again in ${retryAfterSeconds} seconds.`;
-};
-
-const describeGitHubError = (response: Response, path: string): string => {
-	if (isRateLimitedByGitHub(response)) {
-		return rateLimitMessage(response);
-	}
-
+const describeHelpSiteError = (response: Response, path: string): string => {
 	if (response.status === 404) {
 		return `Page not found: ${path}. ${PAGE_PATH_GUIDANCE}`;
 	}
 
-	if (response.status === 403) {
-		return `GitHub denied access (403) while reading page: ${path}.`;
-	}
-
-	return `GitHub API error ${response.status} ${response.statusText} while reading page: ${path}.`;
+	return `Help site returned ${response.status} ${response.statusText} while reading page: ${path}.`;
 };
 
-export const readPage = async (path: string, githubToken: string, cache: PageCache): Promise<PageContent> => {
-	const url = resolvePageURL(path);
+export const readPage = async (path: string, cache: PageCache): Promise<PageContent> => {
+	const url = getMarkdownURL(path);
 
 	const cached = await cache.get(url);
 	if (cached !== null) {
 		return cached;
 	}
 
-	const headers: Record<string, string> = {
-		'User-Agent': userAgentString,
-		Accept: 'application/vnd.github.object+json',
-		Authorization: `Bearer ${githubToken}`,
-	};
-
 	let response: Response;
 	try {
 		response = await fetch(url, {
-			headers,
-			signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
+			headers: {
+				'User-Agent': userAgentString,
+				Accept: 'text/markdown',
+			},
+			signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 		});
 	} catch (error) {
 		if (isTimeoutError(error)) {
 			throw new Error(`Reading the page timed out: ${path}. Try again later.`, { cause: error });
 		}
 
-		throw new Error(`Could not reach GitHub while reading page: ${path}. ${toErrorMessage(error)}`, {
+		throw new Error(`Could not reach the help site while reading page: ${path}. ${toErrorMessage(error)}`, {
 			cause: error,
 		});
 	}
 
 	if (!response.ok) {
-		throw new Error(describeGitHubError(response, path));
+		throw new Error(describeHelpSiteError(response, path));
 	}
 
-	let data: unknown;
-	try {
-		data = await response.json();
-	} catch (error) {
-		throw new Error(unexpectedResponseMessage(path), { cause: error });
-	}
-
-	if (!(typeof data === 'object' && data !== null && 'type' in data)) {
+	const contentType = response.headers.get('content-type') ?? '';
+	if (!contentType.toLowerCase().startsWith('text/markdown')) {
 		throw new Error(unexpectedResponseMessage(path));
-	}
-
-	if (data.type !== 'file') {
-		throw new Error(`Not a page: ${path} refers to a directory. ${PAGE_PATH_GUIDANCE}`);
-	}
-
-	if (!(
-		'content' in data &&
-		typeof data.content === 'string' &&
-		'encoding' in data &&
-		'html_url' in data &&
-		typeof data.html_url === 'string'
-	)) {
-		throw new Error(unexpectedResponseMessage(path));
-	}
-
-	if (data.encoding !== 'base64') {
-		throw new Error(unexpectedResponseMessage(path));
-	}
-
-	let decoded: string;
-	try {
-		const bytes = Uint8Array.from(atob(data.content), (c) => c.charCodeAt(0));
-		decoded = new TextDecoder().decode(bytes);
-	} catch (error) {
-		throw new Error(unexpectedResponseMessage(path), { cause: error });
 	}
 
 	const content: PageContent = {
-		text: decoded,
-		web_url: transformPageURL(data.html_url),
+		text: await response.text(),
+		web_url: toWebURL(path),
 	};
 	await cache.set(url, content);
 	return content;
 };
 
-export const registerReadPage = (server: McpServer, githubToken: string, cache: PageCache): void => {
+export const registerReadPage = (server: McpServer, cache: PageCache): void => {
 	server.registerTool(
 		'read_page',
 		{
@@ -191,7 +96,7 @@ export const registerReadPage = (server: McpServer, githubToken: string, cache: 
 		},
 		async ({ path }) => {
 			try {
-				const content = await readPage(normalizePagePath(path), githubToken, cache);
+				const content = await readPage(normalizePagePath(path), cache);
 				return {
 					content: [
 						{

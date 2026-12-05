@@ -35,10 +35,6 @@ const createServer = (): McpServer =>
 
 export default {
 	async fetch(req: Request, env: Env, ctx: ExecutionContext) {
-		if (!env.GITHUB_TOKEN) {
-			throw new Error('GITHUB_TOKEN is not defined');
-		}
-
 		const ip = req.headers.get('cf-connecting-ip');
 		if (ip !== null) {
 			const { success } = await env.IP_RATE_LIMITER.limit({ key: ip });
@@ -51,7 +47,7 @@ export default {
 
 		return createMcpHandler(() => {
 			const server = createServer();
-			registerReadPage(server, env.GITHUB_TOKEN, pageCache);
+			registerReadPage(server, pageCache);
 			registerSearch(server, env.AI_SEARCH.get('emeditor-help-search'), env.SEARCH_RATE_LIMITER, ip);
 			return server;
 		})(req, env, ctx);

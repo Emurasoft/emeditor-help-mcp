@@ -135,9 +135,20 @@ describe('search', () => {
 
 		expect(calls).toEqual([expectedParams('merge cells')]);
 		expect(content).toEqual([
-			{ id: 'a', score: 0.9, path: '/a/b.md', web_url: 'https://help.emeditor.com/a/b.html', snippet: 'first' },
-			{ id: 'b', score: 0.5, path: '/c/d.md', web_url: 'c/d.html', snippet: 'second' },
+			{ id: 'a', score: 0.9, path: '/a/b.md', web_url: 'https://help.emeditor.com/a/b', snippet: 'first' },
+			{ id: 'b', score: 0.5, path: '/c/d.md', web_url: 'https://help.emeditor.com/c/d', snippet: 'second' },
 		]);
+	});
+
+	test('returns a trailing-slash url for a section page', async () => {
+		const instance = createInstance(
+			[],
+			[makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'https://help.emeditor.com/en/cmd/index.html' })],
+		);
+
+		const [result] = await search(instance, 'x');
+
+		expect(result?.web_url).toBe('https://help.emeditor.com/en/cmd/');
 	});
 
 	test('keeps the highest-scoring chunk for a repeated page', async () => {
@@ -149,7 +160,9 @@ describe('search', () => {
 
 		const content = await search(instance, 'x');
 
-		expect(content).toEqual([{ id: 'high', score: 0.9, path: '/a/b.md', web_url: '/a/b.html', snippet: 'high text' }]);
+		expect(content).toEqual([
+			{ id: 'high', score: 0.9, path: '/a/b.md', web_url: 'https://help.emeditor.com/a/b', snippet: 'high text' },
+		]);
 	});
 
 	test('sorts unique pages by score descending', async () => {
@@ -284,7 +297,7 @@ describe('registerSearch', () => {
 					id: 'a',
 					score: 0.9,
 					path: '/a/b.md',
-					web_url: 'https://help.emeditor.com/a/b.html',
+					web_url: 'https://help.emeditor.com/a/b',
 					snippet: 'first',
 				},
 			],
