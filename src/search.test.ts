@@ -66,6 +66,30 @@ const createSuccessLimiter = (): RateLimit => ({
 	limit: async (): Promise<RateLimitOutcome> => ({ success: true }),
 });
 
+const createTrackingLimiter = (): { limiter: RateLimit; wasCalled: () => boolean } => {
+	let called = false;
+	const limiter = {
+		limit: async (): Promise<RateLimitOutcome> => {
+			called = true;
+			return { success: true };
+		},
+	} as RateLimit;
+
+	return { limiter, wasCalled: () => called };
+};
+
+const createTrackingInstance = (): { instance: AiSearchInstance; wasCalled: () => boolean } => {
+	let called = false;
+	const instance = {
+		search: async (): Promise<AiSearchSearchResponse> => {
+			called = true;
+			throw new Error('search should not run');
+		},
+	} as unknown as AiSearchInstance;
+
+	return { instance, wasCalled: () => called };
+};
+
 describe('createSnippet', () => {
 	test('collapses whitespace and trims the ends', () => {
 		expect(createSnippet('  first\n\t\nsecond  ')).toBe('first second');
@@ -176,6 +200,44 @@ describe('search', () => {
 		const instance = createInstance(calls, []);
 
 		expect(await search(instance, 'x')).toEqual([]);
+	});
+});
+
+describe('registerSearch query validation', () => {
+	test('rejects a blank query without searching or consuming the rate limit', async () => {
+		const { server, handler } = createServerStub();
+		const { limiter, wasCalled: limiterWasCalled } = createTrackingLimiter();
+		const { instance, wasCalled: searchWasCalled } = createTrackingInstance();
+
+		registerSearch(server, instance, limiter, '1.2.3.4');
+		const results = await Promise.all(['', '   ', '\t\n '].map((query) => handler()({ query })));
+
+		for (const result of results) {
+			expect(result.isError).toBe(true);
+			expect(result.content).toEqual([
+				{
+					type: 'text',
+					text: 'Invalid search query: the query is empty. Provide search keywords, for example "merge cells".',
+				},
+			]);
+		}
+
+		expect(limiterWasCalled()).toBe(false);
+		expect(searchWasCalled()).toBe(false);
+	});
+
+	test('trims surrounding whitespace before searching', async () => {
+		const { server, handler } = createServerStub();
+		const calls: SearchParams[] = [];
+		const instance = createInstance(calls, [
+			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'https://help.emeditor.com/a/b.html' }),
+		]);
+
+		registerSearch(server, instance, createSuccessLimiter(), '1.2.3.4');
+		const result = await handler()({ query: '  merge cells  ' });
+
+		expect(calls).toEqual([expectedParams('merge cells')]);
+		expect(result.isError).toBeUndefined();
 	});
 });
 

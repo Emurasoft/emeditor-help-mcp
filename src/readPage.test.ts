@@ -167,7 +167,7 @@ describe('readPage errors', () => {
 		stubFetch(Response.json({ type: 'dir' }));
 
 		expect(await rejectionMessage(readPage('ja', 'token', createFakeCache()))).toBe(
-			'Not a page: ja refers to a directory. Use the search tool to find a page path.',
+			'Not a page: ja refers to a directory. Use the search tool to find a valid page path.',
 		);
 	});
 
@@ -319,7 +319,7 @@ describe('registerReadPage', () => {
 		expect(result.content).toEqual([
 			{
 				type: 'text',
-				text: 'Invalid page path: https://example.com/ja/cmd/csv/combine_lines.html. Pass a path returned by the search tool or a https://help.emeditor.com page URL.',
+				text: 'Invalid page path: https://example.com/ja/cmd/csv/combine_lines.html. Use the search tool to find a valid page path.',
 			},
 		]);
 		expect(fetchCalled).toBe(false);

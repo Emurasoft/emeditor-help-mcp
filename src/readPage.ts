@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
 import { pageContentSchema, type PageCache, type PageContent } from './pageCache';
-import { getURL, normalizePagePath, transformPageURL } from './paths';
+import { getURL, invalidPathMessage, normalizePagePath, PAGE_PATH_GUIDANCE, transformPageURL } from './paths';
 import { toErrorMessage, toolError } from './toolError';
 
 const ReadPageResponse = z.object({
@@ -22,7 +22,7 @@ const resolvePageURL = (path: string): string => {
 	try {
 		return getURL(path);
 	} catch (error) {
-		throw new Error(`Invalid page path: ${path}. Use the search tool to find a valid page path.`, { cause: error });
+		throw new Error(invalidPathMessage(path), { cause: error });
 	}
 };
 
@@ -79,7 +79,7 @@ const describeGitHubError = (response: Response, path: string): string => {
 	}
 
 	if (response.status === 404) {
-		return `Page not found: ${path}. Use the search tool to find a valid page path.`;
+		return `Page not found: ${path}. ${PAGE_PATH_GUIDANCE}`;
 	}
 
 	if (response.status === 403) {
@@ -135,7 +135,7 @@ export const readPage = async (path: string, githubToken: string, cache: PageCac
 	}
 
 	if (data.type !== 'file') {
-		throw new Error(`Not a page: ${path} refers to a directory. Use the search tool to find a page path.`);
+		throw new Error(`Not a page: ${path} refers to a directory. ${PAGE_PATH_GUIDANCE}`);
 	}
 
 	if (!(
