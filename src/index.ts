@@ -6,7 +6,7 @@ import { rateLimitResponseObj, registerSearch } from './search';
 const handleRateLimit = async (req: Request): Promise<Response> => {
 	let id: string | number | null = null;
 	try {
-		const body = (await req.json()) as { id?: string | number };
+		const body = await req.json<{ id?: string | number }>();
 		if (body.id !== undefined) {
 			id = body.id;
 		}
