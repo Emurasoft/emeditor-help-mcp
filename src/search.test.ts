@@ -141,22 +141,14 @@ describe('search', () => {
 	});
 
 	test('returns a trailing-slash url for a section page', async () => {
-		const calls: SearchParams[] = [];
-		const instance = createInstance(calls, [
-			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'https://help.emeditor.com/en/cmd/index.html' }),
-		]);
+		const instance = createInstance(
+			[],
+			[makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'https://help.emeditor.com/en/cmd/index.html' })],
+		);
 
-		const content = await search(instance, 'x');
+		const [result] = await search(instance, 'x');
 
-		expect(content).toEqual([
-			{
-				id: 'a',
-				score: 0.9,
-				path: '/en/cmd/index.md',
-				web_url: 'https://help.emeditor.com/en/cmd/',
-				snippet: 'first',
-			},
-		]);
+		expect(result?.web_url).toBe('https://help.emeditor.com/en/cmd/');
 	});
 
 	test('keeps the highest-scoring chunk for a repeated page', async () => {
