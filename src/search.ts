@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
 import { getItemPath } from './paths';
 import { isRateLimited, SEARCH_RETRY_AFTER_SECONDS } from './rateLimit';
-import { toolError } from './toolError';
+import { toolError, toErrorMessage } from './toolError';
 
 const SearchResponse = z.object({
 	content: z.array(
@@ -54,20 +54,24 @@ export const registerSearch = (
 			},
 		},
 		async ({ query }) => {
-			if (await isRateLimited(rateLimiter, ip)) {
-				return toolError(`Search rate limit exceeded. Try again in ${SEARCH_RETRY_AFTER_SECONDS} seconds.`);
-			}
+			try {
+				if (await isRateLimited(rateLimiter, ip)) {
+					return toolError(`Search rate limit exceeded. Try again in ${SEARCH_RETRY_AFTER_SECONDS} seconds.`);
+				}
 
-			const content = await search(searchInstance, query);
-			return {
-				content: [
-					{
-						type: 'text',
-						text: JSON.stringify({ content }),
-					},
-				],
-				structuredContent: { content },
-			};
+				const content = await search(searchInstance, query);
+				return {
+					content: [
+						{
+							type: 'text',
+							text: JSON.stringify({ content }),
+						},
+					],
+					structuredContent: { content },
+				};
+			} catch (error) {
+				return toolError(`Search failed: ${toErrorMessage(error)}`);
+			}
 		},
 	);
 };

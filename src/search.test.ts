@@ -27,6 +27,10 @@ const createFailingLimiter = (): RateLimit => ({
 	limit: async (): Promise<RateLimitOutcome> => ({ success: false }),
 });
 
+const createSuccessLimiter = (): RateLimit => ({
+	limit: async (): Promise<RateLimitOutcome> => ({ success: true }),
+});
+
 describe('search', () => {
 	test('maps chunks to results with markdown paths', async () => {
 		const calls: Array<{ query: string }> = [];
@@ -90,5 +94,46 @@ describe('registerSearch', () => {
 
 		expect(result.isError).toBe(true);
 		expect(result.content).toEqual([{ type: 'text', text: 'Search rate limit exceeded. Try again in 60 seconds.' }]);
+	});
+
+	test('returns a readable error when searching fails', async () => {
+		const { server, handler } = createServerStub();
+		const instance = {
+			search: async (): Promise<AiSearchSearchResponse> => {
+				throw new Error('boom');
+			},
+		} as unknown as AiSearchInstance;
+
+		registerSearch(server, instance, createSuccessLimiter(), '1.2.3.4');
+		const result = await handler()({ query: 'merge cells' });
+
+		expect(result.isError).toBe(true);
+		expect(result.content).toEqual([{ type: 'text', text: 'Search failed: boom' }]);
+	});
+
+	test('returns structured content when the search succeeds', async () => {
+		const { server, handler } = createServerStub();
+		const instance = {
+			search: async (params: { query: string }): Promise<AiSearchSearchResponse> => ({
+				search_query: params.query,
+				chunks: [
+					{
+						id: 'a',
+						type: 'text',
+						score: 0.9,
+						text: 'first',
+						item: { key: 'https://help.emeditor.com/a/b.html' },
+					},
+				],
+			}),
+		} as unknown as AiSearchInstance;
+
+		registerSearch(server, instance, createSuccessLimiter(), '1.2.3.4');
+		const result = await handler()({ query: 'merge cells' });
+
+		expect(result.isError).toBeUndefined();
+		expect(result.structuredContent).toEqual({
+			content: [{ id: 'a', score: 0.9, path: '/a/b.md', web_url: 'https://help.emeditor.com/a/b.html' }],
+		});
 	});
 });
