@@ -1,8 +1,42 @@
 import { describe, expect, test } from 'bun:test';
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
-import { registerSearch, search } from './search';
+import { createSnippet, registerSearch, search } from './search';
 
+type SearchParams = { query: string; ai_search_options?: AiSearchOptions };
+type SearchChunk = AiSearchSearchResponse['chunks'][number];
 type SearchHandler = (args: { query: string }) => Promise<CallToolResult>;
+
+type ChunkOptions = {
+	id?: string;
+	score: number;
+	text: string;
+	key: string;
+};
+
+const makeChunk = ({ id = 'chunk', score, text, key }: ChunkOptions): SearchChunk => ({
+	id,
+	type: 'text',
+	score,
+	text,
+	item: { key },
+});
+
+const createInstance = (calls: SearchParams[], chunks: SearchChunk[]): AiSearchInstance =>
+	({
+		search: async (params: SearchParams): Promise<AiSearchSearchResponse> => {
+			calls.push(params);
+			return { search_query: params.query, chunks };
+		},
+	}) as unknown as AiSearchInstance;
+
+const expectedParams = (query: string): SearchParams => ({
+	query,
+	ai_search_options: {
+		retrieval: {
+			max_num_results: 20,
+		},
+	},
+});
 
 const createServerStub = (): { server: McpServer; handler: () => SearchHandler } => {
 	let handler: SearchHandler | undefined;
@@ -31,50 +65,114 @@ const createSuccessLimiter = (): RateLimit => ({
 	limit: async (): Promise<RateLimitOutcome> => ({ success: true }),
 });
 
+describe('createSnippet', () => {
+	test('collapses whitespace and trims the ends', () => {
+		expect(createSnippet('  first\n\t\nsecond  ')).toBe('first second');
+	});
+
+	test('returns short text unchanged', () => {
+		expect(createSnippet('first')).toBe('first');
+		expect(createSnippet('')).toBe('');
+		expect(createSnippet('   \n\t ')).toBe('');
+	});
+
+	test('leaves text of exactly 300 characters unchanged', () => {
+		const text = 'a'.repeat(300);
+		expect(createSnippet(text)).toBe(text);
+	});
+
+	test('cuts at a space at or after 200 characters', () => {
+		const snippet = createSnippet(`${'a'.repeat(210)} ${'b'.repeat(200)}`);
+
+		expect(snippet).toBe(`${'a'.repeat(210)}…`);
+		expect(snippet.length).toBeGreaterThanOrEqual(201);
+		expect(snippet.length).toBeLessThanOrEqual(301);
+	});
+
+	test('ignores a space before 200 characters and cuts at 300', () => {
+		expect(createSnippet(`a ${'b'.repeat(400)}`)).toBe(`a ${'b'.repeat(298)}…`);
+	});
+
+	test('cuts long unbroken text at 300 characters', () => {
+		expect(createSnippet('x'.repeat(400))).toBe(`${'x'.repeat(300)}…`);
+	});
+
+	test('appends an ellipsis when a space is at index 299', () => {
+		expect(createSnippet(`${'a'.repeat(299)} ${'b'.repeat(50)}`)).toBe(`${'a'.repeat(299)}…`);
+	});
+});
+
 describe('search', () => {
-	test('maps chunks to results with markdown paths', async () => {
-		const calls: Array<{ query: string }> = [];
-		const instance = {
-			search: async (params: { query: string }): Promise<AiSearchSearchResponse> => {
-				calls.push(params);
-				return {
-					search_query: params.query,
-					chunks: [
-						{
-							id: 'a',
-							type: 'text',
-							score: 0.9,
-							text: 'first',
-							item: { key: 'https://help.emeditor.com/a/b.html' },
-						},
-						{
-							id: 'b',
-							type: 'text',
-							score: 0.5,
-							text: 'second',
-							item: { key: 'c/d.html' },
-						},
-					],
-				};
-			},
-		} as unknown as AiSearchInstance;
+	test('maps chunks to one result per page with snippets', async () => {
+		const calls: SearchParams[] = [];
+		const instance = createInstance(calls, [
+			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'https://help.emeditor.com/a/b.html' }),
+			makeChunk({ id: 'b', score: 0.5, text: 'second', key: 'c/d.html' }),
+		]);
 
 		const content = await search(instance, 'merge cells');
 
-		expect(calls).toEqual([{ query: 'merge cells' }]);
+		expect(calls).toEqual([expectedParams('merge cells')]);
 		expect(content).toEqual([
-			{ id: 'a', score: 0.9, path: '/a/b.md', web_url: 'https://help.emeditor.com/a/b.html' },
-			{ id: 'b', score: 0.5, path: '/c/d.md', web_url: 'c/d.html' },
+			{ id: 'a', score: 0.9, path: '/a/b.md', web_url: 'https://help.emeditor.com/a/b.html', snippet: 'first' },
+			{ id: 'b', score: 0.5, path: '/c/d.md', web_url: 'c/d.html', snippet: 'second' },
 		]);
 	});
 
+	test('keeps the highest-scoring chunk for a repeated page', async () => {
+		const calls: SearchParams[] = [];
+		const instance = createInstance(calls, [
+			makeChunk({ id: 'low', score: 0.4, text: 'low text', key: 'https://help.emeditor.com/a/b.html' }),
+			makeChunk({ id: 'high', score: 0.9, text: 'high text', key: '/a/b.html' }),
+		]);
+
+		const content = await search(instance, 'x');
+
+		expect(content).toEqual([{ id: 'high', score: 0.9, path: '/a/b.md', web_url: '/a/b.html', snippet: 'high text' }]);
+	});
+
+	test('sorts unique pages by score descending', async () => {
+		const calls: SearchParams[] = [];
+		const instance = createInstance(calls, [
+			makeChunk({ id: 'c', score: 0.2, text: 'c', key: '/c.html' }),
+			makeChunk({ id: 'a', score: 0.8, text: 'a', key: '/a.html' }),
+			makeChunk({ id: 'b', score: 0.5, text: 'b', key: '/b.html' }),
+		]);
+
+		const content = await search(instance, 'x');
+
+		expect(content.map((item) => item.id)).toEqual(['a', 'b', 'c']);
+	});
+
+	test('keeps input order for equal scores', async () => {
+		const calls: SearchParams[] = [];
+		const instance = createInstance(calls, [
+			makeChunk({ id: 'first', score: 0.5, text: 'first', key: '/first.html' }),
+			makeChunk({ id: 'second', score: 0.5, text: 'second', key: '/second.html' }),
+		]);
+
+		const content = await search(instance, 'x');
+
+		expect(content.map((item) => item.id)).toEqual(['first', 'second']);
+	});
+
+	test('returns at most ten pages', async () => {
+		const calls: SearchParams[] = [];
+		const chunks = Array.from({ length: 12 }, (_, index) =>
+			makeChunk({ id: `chunk-${index}`, score: (index + 1) / 12, text: `text ${index}`, key: `/page/${index}.html` }),
+		);
+		const instance = createInstance(calls, chunks);
+
+		const content = await search(instance, 'x');
+
+		expect(content).toHaveLength(10);
+		expect(content[0]?.path).toBe('/page/11.md');
+		expect(content[9]?.path).toBe('/page/2.md');
+	});
+
 	test('returns an empty array when there are no chunks', async () => {
-		const instance = {
-			search: async (params: { query: string }): Promise<AiSearchSearchResponse> => ({
-				search_query: params.query,
-				chunks: [],
-			}),
-		} as unknown as AiSearchInstance;
+		const calls: SearchParams[] = [];
+		const instance = createInstance(calls, []);
 
 		expect(await search(instance, 'x')).toEqual([]);
 	});
@@ -113,27 +211,32 @@ describe('registerSearch', () => {
 
 	test('returns structured content when the search succeeds', async () => {
 		const { server, handler } = createServerStub();
-		const instance = {
-			search: async (params: { query: string }): Promise<AiSearchSearchResponse> => ({
-				search_query: params.query,
-				chunks: [
-					{
-						id: 'a',
-						type: 'text',
-						score: 0.9,
-						text: 'first',
-						item: { key: 'https://help.emeditor.com/a/b.html' },
-					},
-				],
-			}),
-		} as unknown as AiSearchInstance;
+		const calls: SearchParams[] = [];
+		const instance = createInstance(calls, [
+			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'https://help.emeditor.com/a/b.html' }),
+		]);
 
 		registerSearch(server, instance, createSuccessLimiter(), '1.2.3.4');
 		const result = await handler()({ query: 'merge cells' });
 
+		const expected = {
+			content: [
+				{
+					id: 'a',
+					score: 0.9,
+					path: '/a/b.md',
+					web_url: 'https://help.emeditor.com/a/b.html',
+					snippet: 'first',
+				},
+			],
+		};
 		expect(result.isError).toBeUndefined();
-		expect(result.structuredContent).toEqual({
-			content: [{ id: 'a', score: 0.9, path: '/a/b.md', web_url: 'https://help.emeditor.com/a/b.html' }],
-		});
+		expect(result.structuredContent).toEqual(expected);
+
+		const [firstContent] = result.content;
+		if (firstContent === undefined || firstContent.type !== 'text') {
+			throw new Error('expected a text content block');
+		}
+		expect(JSON.parse(firstContent.text)).toEqual(expected);
 	});
 });

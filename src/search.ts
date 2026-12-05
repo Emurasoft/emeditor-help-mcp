@@ -4,31 +4,89 @@ import { getItemPath } from './paths';
 import { isRateLimited, SEARCH_RETRY_AFTER_SECONDS } from './rateLimit';
 import { toolError, toErrorMessage } from './toolError';
 
-const SearchResponse = z.object({
-	content: z.array(
-		z.object({
-			id: z.string(),
-			score: z.number().describe('Higher score = better match'),
-			path: z.string().describe('Path of the page. Pass this to read_page.'),
-			web_url: z.string().describe('URL of the page on help.emeditor.com.'),
-		}),
-	),
+const SNIPPET_MAX_CHARS = 300;
+const SNIPPET_MIN_BREAK_CHARS = 200;
+const MAX_SEARCH_CHUNKS = 20;
+const MAX_SEARCH_RESULTS = 10;
+const ELLIPSIS = '…';
+
+const SearchResultSchema = z.object({
+	id: z.string(),
+	score: z.number().describe('Higher score = better match'),
+	path: z.string().describe('Path of the page. Pass this to read_page.'),
+	web_url: z.string().describe('URL of the page on help.emeditor.com.'),
+	snippet: z.string().describe('Short excerpt of the matched text.'),
 });
 
-export const search = async (
-	searchInstance: AiSearchInstance,
-	query: string,
-): Promise<z.infer<typeof SearchResponse>['content']> => {
+const SearchResponse = z.object({
+	content: z.array(SearchResultSchema),
+});
+
+type SearchResult = z.infer<typeof SearchResultSchema>;
+type SearchChunk = AiSearchSearchResponse['chunks'][number];
+type SelectedPage = { chunk: SearchChunk; path: string };
+
+const collapseWhitespace = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+const truncateAtWordBoundary = (text: string): string => {
+	const prefix = text.slice(0, SNIPPET_MAX_CHARS);
+	const lastSpace = prefix.lastIndexOf(' ');
+	if (lastSpace >= SNIPPET_MIN_BREAK_CHARS) {
+		return `${prefix.slice(0, lastSpace)}${ELLIPSIS}`;
+	}
+
+	return `${prefix.trimEnd()}${ELLIPSIS}`;
+};
+
+export const createSnippet = (text: string): string => {
+	const compact = collapseWhitespace(text);
+	if (compact.length <= SNIPPET_MAX_CHARS) {
+		return compact;
+	}
+
+	return truncateAtWordBoundary(compact);
+};
+
+const selectPages = (chunks: SearchChunk[]): SelectedPage[] => {
+	const seenPaths = new Set<string>();
+	const selected: SelectedPage[] = [];
+	const sorted = [...chunks].sort((a, b) => b.score - a.score);
+
+	for (const chunk of sorted) {
+		const path = getItemPath(chunk.item.key);
+		if (seenPaths.has(path)) {
+			continue;
+		}
+
+		seenPaths.add(path);
+		selected.push({ chunk, path });
+		if (selected.length === MAX_SEARCH_RESULTS) {
+			break;
+		}
+	}
+
+	return selected;
+};
+
+const toSearchResult = (page: SelectedPage): SearchResult => ({
+	id: page.chunk.id,
+	score: page.chunk.score,
+	path: page.path,
+	web_url: page.chunk.item.key,
+	snippet: createSnippet(page.chunk.text),
+});
+
+export const search = async (searchInstance: AiSearchInstance, query: string): Promise<SearchResult[]> => {
 	const result = await searchInstance.search({
 		query,
+		ai_search_options: {
+			retrieval: {
+				max_num_results: MAX_SEARCH_CHUNKS,
+			},
+		},
 	});
 
-	return result.chunks.map((item) => ({
-		id: item.id,
-		score: item.score,
-		path: getItemPath(item.item.key),
-		web_url: item.item.key,
-	}));
+	return selectPages(result.chunks).map(toSearchResult);
 };
 
 export const registerSearch = (
@@ -41,7 +99,7 @@ export const registerSearch = (
 		'search',
 		{
 			title: 'Search',
-			description: 'Search in help pages',
+			description: 'Search EmEditor help pages. Returns one result per page with a short text snippet.',
 			inputSchema: z.object({
 				query: z.string().describe('Search keywords for EmEditor help, for example "merge cells".'),
 			}),
