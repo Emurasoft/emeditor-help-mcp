@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
 import { pageContentSchema, type PageCache, type PageContent } from './pageCache';
 import { getURL, transformPageURL } from './paths';
+import { toErrorMessage, toolError } from './toolError';
 
 const ReadPageResponse = z.object({
 	content: pageContentSchema,
@@ -17,8 +18,79 @@ const isTimeoutError = (error: unknown): boolean => {
 	return 'name' in error && error.name === 'TimeoutError';
 };
 
+const resolvePageURL = (path: string): string => {
+	try {
+		return getURL(path);
+	} catch (error) {
+		throw new Error(`Invalid page path: ${path}. Use the search tool to find a valid page path.`, { cause: error });
+	}
+};
+
+const unexpectedResponseMessage = (path: string): string =>
+	`Unexpected response from GitHub while reading page: ${path}.`;
+
+const parsePositiveInteger = (value: string | null): number | null => {
+	if (value === null) {
+		return null;
+	}
+
+	const parsed = Number.parseInt(value, 10);
+	if (!Number.isInteger(parsed) || parsed <= 0) {
+		return null;
+	}
+
+	return parsed;
+};
+
+const getRateLimitRetryAfterSeconds = (response: Response): number | null => {
+	const retryAfter = parsePositiveInteger(response.headers.get('retry-after'));
+	if (retryAfter !== null) {
+		return retryAfter;
+	}
+
+	const reset = parsePositiveInteger(response.headers.get('x-ratelimit-reset'));
+	if (reset === null) {
+		return null;
+	}
+
+	return Math.max(1, reset - Math.floor(Date.now() / 1000));
+};
+
+const isRateLimitedByGitHub = (response: Response): boolean => {
+	if (response.status === 429) {
+		return true;
+	}
+
+	return response.status === 403 && response.headers.get('x-ratelimit-remaining') === '0';
+};
+
+const rateLimitMessage = (response: Response): string => {
+	const retryAfterSeconds = getRateLimitRetryAfterSeconds(response);
+	if (retryAfterSeconds === null) {
+		return 'GitHub API rate limit reached. Try again later.';
+	}
+
+	return `GitHub API rate limit reached. Try again in ${retryAfterSeconds} seconds.`;
+};
+
+const describeGitHubError = (response: Response, path: string): string => {
+	if (isRateLimitedByGitHub(response)) {
+		return rateLimitMessage(response);
+	}
+
+	if (response.status === 404) {
+		return `Page not found: ${path}. Use the search tool to find a valid page path.`;
+	}
+
+	if (response.status === 403) {
+		return `GitHub denied access (403) while reading page: ${path}.`;
+	}
+
+	return `GitHub API error ${response.status} ${response.statusText} while reading page: ${path}.`;
+};
+
 export const readPage = async (path: string, githubToken: string, cache: PageCache): Promise<PageContent> => {
-	const url = getURL(path);
+	const url = resolvePageURL(path);
 
 	const cached = await cache.get(url);
 	if (cached !== null) {
@@ -39,22 +111,31 @@ export const readPage = async (path: string, githubToken: string, cache: PageCac
 		});
 	} catch (error) {
 		if (isTimeoutError(error)) {
-			throw new Error('GitHub request timed out', { cause: error });
+			throw new Error(`Reading the page timed out: ${path}. Try again later.`, { cause: error });
 		}
-		throw error;
+
+		throw new Error(`Could not reach GitHub while reading page: ${path}. ${toErrorMessage(error)}`, {
+			cause: error,
+		});
 	}
 
 	if (!response.ok) {
-		throw new Error(`GitHub API error: ${response.status} ${response.statusText}`);
+		throw new Error(describeGitHubError(response, path));
 	}
 
-	const data = await response.json();
+	let data: unknown;
+	try {
+		data = await response.json();
+	} catch (error) {
+		throw new Error(unexpectedResponseMessage(path), { cause: error });
+	}
+
 	if (!(typeof data === 'object' && data !== null && 'type' in data)) {
-		throw new Error('invalid GitHub response');
+		throw new Error(unexpectedResponseMessage(path));
 	}
 
 	if (data.type !== 'file') {
-		throw new Error('not a file');
+		throw new Error(`Not a page: ${path} refers to a directory. Use the search tool to find a page path.`);
 	}
 
 	if (!(
@@ -64,12 +145,18 @@ export const readPage = async (path: string, githubToken: string, cache: PageCac
 		'html_url' in data &&
 		typeof data.html_url === 'string'
 	)) {
-		throw new Error('invalid GitHub response');
+		throw new Error(unexpectedResponseMessage(path));
 	}
 
 	if (data.encoding === 'base64') {
-		const bytes = Uint8Array.from(atob(data.content), (c) => c.charCodeAt(0));
-		const decoded = new TextDecoder().decode(bytes);
+		let decoded: string;
+		try {
+			const bytes = Uint8Array.from(atob(data.content), (c) => c.charCodeAt(0));
+			decoded = new TextDecoder().decode(bytes);
+		} catch (error) {
+			throw new Error(unexpectedResponseMessage(path), { cause: error });
+		}
+
 		const content: PageContent = {
 			text: decoded,
 			web_url: transformPageURL(data.html_url),
@@ -78,7 +165,7 @@ export const readPage = async (path: string, githubToken: string, cache: PageCac
 		return content;
 	}
 
-	throw new Error('unexpected GitHub API response format');
+	throw new Error(unexpectedResponseMessage(path));
 };
 
 export const registerReadPage = (server: McpServer, githubToken: string, cache: PageCache): void => {
@@ -99,16 +186,20 @@ export const registerReadPage = (server: McpServer, githubToken: string, cache: 
 			},
 		},
 		async ({ path }) => {
-			const content = await readPage(path, githubToken, cache);
-			return {
-				content: [
-					{
-						type: 'text',
-						text: JSON.stringify({ content }),
-					},
-				],
-				structuredContent: { content },
-			};
+			try {
+				const content = await readPage(path, githubToken, cache);
+				return {
+					content: [
+						{
+							type: 'text',
+							text: JSON.stringify({ content }),
+						},
+					],
+					structuredContent: { content },
+				};
+			} catch (error) {
+				return toolError(toErrorMessage(error));
+			}
 		},
 	);
 };

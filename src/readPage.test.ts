@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { type PageCache, type PageContent } from './pageCache';
-import { readPage } from './readPage';
+import { readPage, registerReadPage } from './readPage';
 
 const contentsUrl = 'https://api.github.com/repos/Emurasoft/emurasoft.github.io/contents';
 const markdown = '# 設定\n\nHello';
@@ -16,6 +17,8 @@ type FakeCache = PageCache & {
 	sets: { key: string; content: PageContent }[];
 };
 
+type ReadPageHandler = (args: { path: string }) => Promise<CallToolResult>;
+
 const createFakeCache = (cached: PageContent | null = null): FakeCache => {
 	const sets: { key: string; content: PageContent }[] = [];
 	return {
@@ -25,6 +28,25 @@ const createFakeCache = (cached: PageContent | null = null): FakeCache => {
 		},
 		async set(key: string, content: PageContent): Promise<void> {
 			sets.push({ key, content });
+		},
+	};
+};
+
+const createServerStub = (): { server: McpServer; handler: () => ReadPageHandler } => {
+	let handler: ReadPageHandler | undefined;
+	const server = {
+		registerTool: (_name: string, _config: unknown, registered: ReadPageHandler) => {
+			handler = registered;
+		},
+	} as unknown as McpServer;
+
+	return {
+		server,
+		handler: () => {
+			if (handler === undefined) {
+				throw new Error('the read_page handler was not registered');
+			}
+			return handler;
 		},
 	};
 };
@@ -126,29 +148,35 @@ describe('readPage', () => {
 		timeoutError.name = 'TimeoutError';
 		stubRejectingFetch(timeoutError);
 
-		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe('GitHub request timed out');
+		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
+			'Reading the page timed out: a/page.md. Try again later.',
+		);
 	});
 });
 
 describe('readPage errors', () => {
-	test('rejects with the status when GitHub returns an error', async () => {
+	test('rejects a missing page with search guidance', async () => {
 		stubFetch(new Response('not found', { status: 404, statusText: 'Not Found' }));
 
 		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
-			'GitHub API error: 404 Not Found',
+			'Page not found: a/page.md. Use the search tool to find a valid page path.',
 		);
 	});
 
-	test('rejects directories', async () => {
+	test('rejects directories with search guidance', async () => {
 		stubFetch(Response.json({ type: 'dir' }));
 
-		expect(await rejectionMessage(readPage('a', 'token', createFakeCache()))).toBe('not a file');
+		expect(await rejectionMessage(readPage('a', 'token', createFakeCache()))).toBe(
+			'Not a page: a refers to a directory. Use the search tool to find a page path.',
+		);
 	});
 
 	test('rejects a response missing file fields', async () => {
 		stubFetch(Response.json({ type: 'file' }));
 
-		expect(await rejectionMessage(readPage('a', 'token', createFakeCache()))).toBe('invalid GitHub response');
+		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
+			'Unexpected response from GitHub while reading page: a/page.md.',
+		);
 	});
 
 	test('rejects an unsupported encoding', async () => {
@@ -161,8 +189,93 @@ describe('readPage errors', () => {
 			}),
 		);
 
-		expect(await rejectionMessage(readPage('a', 'token', createFakeCache()))).toBe(
-			'unexpected GitHub API response format',
+		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
+			'Unexpected response from GitHub while reading page: a/page.md.',
 		);
+	});
+
+	test('explains a GitHub rate limit with the retry delay', async () => {
+		stubFetch(
+			new Response('rate limited', {
+				status: 403,
+				statusText: 'Forbidden',
+				headers: {
+					'x-ratelimit-remaining': '0',
+					'retry-after': '30',
+				},
+			}),
+		);
+
+		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
+			'GitHub API rate limit reached. Try again in 30 seconds.',
+		);
+	});
+
+	test('uses the reset header when the retry-after header is absent', async () => {
+		const reset = Math.floor(Date.now() / 1000) + 120;
+		stubFetch(
+			new Response('rate limited', {
+				status: 429,
+				statusText: 'Too Many Requests',
+				headers: { 'x-ratelimit-reset': String(reset) },
+			}),
+		);
+
+		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toMatch(
+			/^GitHub API rate limit reached\. Try again in \d+ seconds\.$/,
+		);
+	});
+
+	test('uses a later-retry message when no delay is available', async () => {
+		stubFetch(new Response('rate limited', { status: 429, statusText: 'Too Many Requests' }));
+
+		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
+			'GitHub API rate limit reached. Try again later.',
+		);
+	});
+
+	test('explains a permission failure', async () => {
+		stubFetch(new Response('forbidden', { status: 403, statusText: 'Forbidden' }));
+
+		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
+			'GitHub denied access (403) while reading page: a/page.md.',
+		);
+	});
+
+	test('explains an unexpected GitHub status', async () => {
+		stubFetch(new Response('boom', { status: 500, statusText: 'Internal Server Error' }));
+
+		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
+			'GitHub API error 500 Internal Server Error while reading page: a/page.md.',
+		);
+	});
+
+	test('explains an unreachable GitHub', async () => {
+		stubRejectingFetch(new Error('network down'));
+
+		expect(await rejectionMessage(readPage('a/page.md', 'token', createFakeCache()))).toBe(
+			'Could not reach GitHub while reading page: a/page.md. network down',
+		);
+	});
+
+	test('explains an invalid path', async () => {
+		expect(await rejectionMessage(readPage('../secret', 'token', createFakeCache()))).toBe(
+			'Invalid page path: ../secret. Use the search tool to find a valid page path.',
+		);
+	});
+});
+
+describe('registerReadPage', () => {
+	test('returns a readable tool error for a missing page', async () => {
+		stubFetch(new Response('not found', { status: 404, statusText: 'Not Found' }));
+		const { server, handler } = createServerStub();
+
+		registerReadPage(server, 'token', createFakeCache());
+		const result = await handler()({ path: 'a/page.md' });
+
+		expect(result.isError).toBe(true);
+		expect(result.content).toEqual([
+			{ type: 'text', text: 'Page not found: a/page.md. Use the search tool to find a valid page path.' },
+		]);
 	});
 });
