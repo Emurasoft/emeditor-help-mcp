@@ -30,8 +30,6 @@ The plugin loads in Claude Code as `emeditor-help-pages@synced` the next time yo
 2. Install the plugin: `claude plugin install emeditor-help-pages@emurasoft`.
 3. Start a new session, or run `/reload-plugins`, and check that the `help` server is connected with `/mcp`.
 
-If you already added the MCP server manually with `claude mcp add`, remove that entry first with `claude mcp remove emeditor-help-pages`. The plugin registers the same endpoint under different tool names, so otherwise you run two copies of the same server.
-
 ### ChatGPT
 
 1. Go to **Settings** > **Security and login**.
