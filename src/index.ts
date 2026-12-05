@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { createMcpHandler } from 'agents/mcp/server';
+import { createPageCache, PAGE_CACHE_NAME } from './pageCache';
 import { registerReadPage } from './readPage';
 import { handleRateLimit } from './rateLimit';
 import { registerSearch } from './search';
@@ -46,9 +47,11 @@ export default {
 			}
 		}
 
+		const pageCache = createPageCache(await caches.open(PAGE_CACHE_NAME));
+
 		return createMcpHandler(() => {
 			const server = createServer();
-			registerReadPage(server, env.GITHUB_TOKEN);
+			registerReadPage(server, env.GITHUB_TOKEN, pageCache);
 			registerSearch(server, env.AI_SEARCH.get('emeditor-help-search'), env.SEARCH_RATE_LIMITER, ip);
 			return server;
 		})(req, env, ctx);
