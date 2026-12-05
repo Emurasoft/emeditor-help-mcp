@@ -58,12 +58,8 @@ const createServerStub = (): { server: McpServer; handler: () => SearchHandler }
 	};
 };
 
-const createFailingLimiter = (): RateLimit => ({
-	limit: async (): Promise<RateLimitOutcome> => ({ success: false }),
-});
-
-const createSuccessLimiter = (): RateLimit => ({
-	limit: async (): Promise<RateLimitOutcome> => ({ success: true }),
+const createLimiter = (success: boolean): RateLimit => ({
+	limit: async (): Promise<RateLimitOutcome> => ({ success }),
 });
 
 const createTrackingLimiter = (): { limiter: RateLimit; wasCalled: () => boolean } => {
@@ -233,7 +229,7 @@ describe('registerSearch query validation', () => {
 			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'https://help.emeditor.com/a/b.html' }),
 		]);
 
-		registerSearch(server, instance, createSuccessLimiter(), '1.2.3.4');
+		registerSearch(server, instance, createLimiter(true), '1.2.3.4');
 		const result = await handler()({ query: '  merge cells  ' });
 
 		expect(calls).toEqual([expectedParams('merge cells')]);
@@ -250,7 +246,7 @@ describe('registerSearch', () => {
 			},
 		} as unknown as AiSearchInstance;
 
-		registerSearch(server, instance, createFailingLimiter(), '1.2.3.4');
+		registerSearch(server, instance, createLimiter(false), '1.2.3.4');
 		const result = await handler()({ query: 'merge cells' });
 
 		expect(result.isError).toBe(true);
@@ -265,7 +261,7 @@ describe('registerSearch', () => {
 			},
 		} as unknown as AiSearchInstance;
 
-		registerSearch(server, instance, createSuccessLimiter(), '1.2.3.4');
+		registerSearch(server, instance, createLimiter(true), '1.2.3.4');
 		const result = await handler()({ query: 'merge cells' });
 
 		expect(result.isError).toBe(true);
@@ -279,7 +275,7 @@ describe('registerSearch', () => {
 			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'https://help.emeditor.com/a/b.html' }),
 		]);
 
-		registerSearch(server, instance, createSuccessLimiter(), '1.2.3.4');
+		registerSearch(server, instance, createLimiter(true), '1.2.3.4');
 		const result = await handler()({ query: 'merge cells' });
 
 		const expected = {

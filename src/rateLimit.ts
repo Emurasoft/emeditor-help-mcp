@@ -28,9 +28,7 @@ const isJsonRpcRequest = (body: unknown): body is JsonRpcRequestLike => {
 	return 'id' in body && (typeof body.id === 'string' || typeof body.id === 'number');
 };
 
-const retryAfterHeaders = (): Record<string, string> => ({
-	'Retry-After': String(IP_RETRY_AFTER_SECONDS),
-});
+const RETRY_AFTER_HEADERS = { 'Retry-After': String(IP_RETRY_AFTER_SECONDS) };
 
 export const isRateLimited = async (rateLimiter: RateLimit, ip: string | null): Promise<boolean> => {
 	if (ip === null) {
@@ -48,7 +46,7 @@ export const handleRateLimit = async (req: Request): Promise<Response> => {
 	} catch {}
 
 	if (!isJsonRpcRequest(body)) {
-		return new Response(null, { status: 429, headers: retryAfterHeaders() });
+		return new Response(null, { status: 429, headers: RETRY_AFTER_HEADERS });
 	}
 
 	return Response.json(
@@ -57,6 +55,6 @@ export const handleRateLimit = async (req: Request): Promise<Response> => {
 			id: body.id,
 			error: rateLimitResponseObj,
 		},
-		{ status: 429, headers: retryAfterHeaders() },
+		{ status: 429, headers: RETRY_AFTER_HEADERS },
 	);
 };
