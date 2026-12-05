@@ -18,9 +18,9 @@ The MCP server is hosted at `https://help.emeditor.com/mcp`. It does not require
 
 ### Claude
 
-1. Open **Customize** > **Plugins**.
-2. Click **Add** > **Add marketplace** and enter `Emurasoft/emeditor-help-mcp`.
-3. Select **EmEditor Help Pages** and install it.
+1. Open **Plugins**.
+2. Click **Add** > **Add marketplace** and select **Add from a repository**.
+3. Enter `Emurasoft/emeditor-help-mcp`. Optionally select **Sync automatically**. Click **Sync**.
 
 The plugin loads in Claude Code as `emeditor-help-pages@synced` the next time you start a session signed in to the same account.
 
