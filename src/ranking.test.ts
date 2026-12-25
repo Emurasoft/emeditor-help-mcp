@@ -1,0 +1,84 @@
+import { describe, expect, test } from 'bun:test';
+import { cleanTitle, headingTitle, pathLanguage, queryLanguages, titleBoost, titleSimilarity } from './ranking';
+
+describe('queryLanguages', () => {
+	test('reads the language from the script of the query', () => {
+		expect(queryLanguages('merge cells')).toEqual(['en']);
+		expect(queryLanguages('EmEditor MCP サーバー')).toEqual(['ja']);
+		expect(queryLanguages('셀 병합')).toEqual(['ko']);
+	});
+
+	test('allows every language that is written with Han characters alone', () => {
+		expect(queryLanguages('比較')).toEqual(['ja', 'zh-cn', 'zh-tw']);
+	});
+});
+
+describe('pathLanguage', () => {
+	test('returns the first segment', () => {
+		expect(pathLanguage('/zh-cn/cmd/index.md')).toBe('zh-cn');
+		expect(pathLanguage('/index.md')).toBeNull();
+	});
+});
+
+describe('cleanTitle', () => {
+	test('removes the site name', () => {
+		expect(cleanTitle('EmEditor MCP Servers – EmEditor Help')).toBe('EmEditor MCP Servers');
+		expect(cleanTitle('AI Prompts command — EmEditor Help')).toBe('AI Prompts command');
+		expect(cleanTitle('EmEditor MCP サーバー – EmEditor ヘルプ')).toBe('EmEditor MCP サーバー');
+	});
+
+	test('keeps other titles', () => {
+		expect(cleanTitle('Set - Clear')).toBe('Set - Clear');
+	});
+});
+
+describe('headingTitle', () => {
+	test('returns the level-one heading without its anchor and escapes', () => {
+		expect(headingTitle('nav\n# EE\\_GET\\_TEXTW[¶](#id1 "Link to this heading")\ntext')).toBe('EE_GET_TEXTW');
+	});
+
+	test('returns null for a chunk below the heading', () => {
+		expect(headingTitle('## Summary\ntext')).toBeNull();
+	});
+});
+
+describe('titleSimilarity', () => {
+	test('is 1 for the same words, whatever the case, plural, and product name', () => {
+		expect(titleSimilarity('emeditor mcp server', 'EmEditor MCP Servers')).toBe(1);
+	});
+
+	test('is 0 without common words', () => {
+		expect(titleSimilarity('merge cells', 'Fast View page')).toBe(0);
+		expect(titleSimilarity('EmEditor', 'EmEditor for Mac')).toBe(0);
+	});
+
+	test('is higher for the title that has fewer other words', () => {
+		const query = 'Close All (Current Desktop Only)';
+		const exact = titleSimilarity(query, 'Close All (Current Desktop Only) dialog');
+		const longer = titleSimilarity(query, 'Save Workspace and Close All (Current Desktop Only) command');
+
+		expect(exact).toBeGreaterThan(longer);
+	});
+
+	test('compares text without spaces', () => {
+		const query = '巨大ファイルを開く';
+
+		expect(titleSimilarity(query, '高速ビュー モードで巨大ファイルを開いて編集する')).toBeGreaterThan(0.4);
+		expect(titleSimilarity(query, '行を結合')).toBeLessThan(0.2);
+	});
+});
+
+describe('titleBoost', () => {
+	test('does not change the score without common words', () => {
+		expect(titleBoost('merge cells', 'Fast View page')).toBe(1);
+	});
+
+	test('lifts the exact title over a sibling that scores a little higher', () => {
+		// Scores of the live index for this query.
+		const query = 'Close All (Current Desktop Only)';
+		const exact = 0.671 * titleBoost(query, 'Close All (Current Desktop Only) command');
+		const sibling = 0.736 * titleBoost(query, 'Save and Close All (Current Desktop Only) command');
+
+		expect(exact).toBeGreaterThan(sibling);
+	});
+});

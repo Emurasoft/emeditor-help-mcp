@@ -8,6 +8,7 @@
 		"start": "wrangler dev",
 		"type-check": "tsc --noEmit",
 		"test": "bun test",
+		"check:search": "bun scripts/check-search.ts",
 		"lint": "oxlint --format=github",
 		"lint:fix": "oxlint --fix; oxfmt",
 		"fmt:check": "oxfmt --check"

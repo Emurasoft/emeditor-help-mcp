@@ -20,5 +20,5 @@
 		"skipLibCheck": true,
 		"types": ["bun", "./worker-configuration.d.ts"]
 	},
-	"include": ["worker-configuration.d.ts", "src/**/*.ts"]
+	"include": ["worker-configuration.d.ts", "src/**/*.ts", "scripts/**/*.ts"]
 }

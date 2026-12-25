@@ -57,6 +57,13 @@ describe('getItemPath', () => {
 		);
 	});
 
+	test('converts the extensionless URLs of the sitemap', () => {
+		expect(getItemPath('https://help.emeditor.com/en/howto/file/file_fast_view')).toBe(
+			'/en/howto/file/file_fast_view.md',
+		);
+		expect(getItemPath('https://help.emeditor.com/en/howto/mcp/')).toBe('/en/howto/mcp/index.md');
+	});
+
 	test('drops the query from an absolute URL', () => {
 		// Current behavior: URL.pathname excludes the query.
 		expect(getItemPath('https://help.emeditor.com/ja/cmd/csv/combine_lines.html?x=1')).toBe(

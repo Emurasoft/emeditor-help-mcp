@@ -1,0 +1,37 @@
+[
+	{ "query": "EmEditor MCP Servers", "expected": ["/en/howto/mcp/index.md"], "within": 3 },
+	{ "query": "set up EmEditor MCP server for Claude", "expected": ["/en/howto/mcp/index.md"], "within": 3 },
+	{ "query": "EmEditor MCP server tools list", "expected": ["/en/howto/mcp/index.md"], "within": 3 },
+	{ "query": "Fast View mode", "expected": ["/en/howto/file/file_fast_view.md"], "within": 5 },
+	{ "query": "open very large files in Fast View", "expected": ["/en/howto/file/file_fast_view.md"], "within": 3 },
+	{ "query": "AI prompts", "expected": ["/en/cmd/ai/ai_item1.md", "/en/dlg/customize/ai_list/index.md"], "within": 5 },
+	{ "query": "Close All (Current Desktop Only)", "expected": ["/en/cmd/file/close_desktop.md"], "within": 3 },
+	{ "query": "EEID_CLOSE_DESKTOP", "expected": ["/en/cmd/file/close_desktop.md"], "within": 3 },
+	{ "query": "LineNumbersZeroBase", "expected": ["/en/macro/general_prop/line_numbers_zero_base.md"], "within": 3 },
+	{
+		"query": "TextLength property of the Document object",
+		"expected": ["/en/macro/document/text_length.md"],
+		"within": 3
+	},
+	{ "query": "EE_OUTPUT_PROCESS", "expected": ["/en/plugin/message/ee_output_process.md"], "within": 3 },
+	{
+		"query": "combine vertically adjacent duplicate cells in CSV",
+		"expected": ["/en/cmd/csv/combine_lines.md", "/en/macro/document/combine_lines.md"],
+		"within": 5
+	},
+	{
+		"query": "use EmEditor as the Claude Code editor",
+		"expected": ["/en/howto/file/file_claude_editor.md"],
+		"within": 3
+	},
+	{ "query": "install Chat with AI plug-in", "expected": ["/en/howto/plugin/plugin_chat_with_ai.md"], "within": 5 },
+	{
+		"query": "command line options on Mac",
+		"expected": ["/en/howto/file/file_commandline.md", "/en/howto/mac/mac_commandline.md"],
+		"within": 3
+	},
+	{ "query": "EmEditor MCP サーバー", "expected": ["/ja/howto/mcp/index.md"], "within": 3 },
+	{ "query": "高速ビュー モードで巨大ファイルを開く", "expected": ["/ja/howto/file/file_fast_view.md"], "within": 5 },
+	{ "query": "EmEditor MCP 服务器", "expected": ["/zh-cn/howto/mcp/index.md"], "within": 3 },
+	{ "query": "EmEditor MCP 서버", "expected": ["/ko/howto/mcp/index.md"], "within": 3 }
+]
