@@ -7,12 +7,16 @@ This project is a Cloudflare Worker-based MCP server that provides tools to sear
 - `src/index.ts`: Contains server info
 - `src/readPage.ts`: Contains the `read_page` tool
 - `src/search.ts`: Contains the `search` tool
+- `src/ranking.ts`: Title and language rules that order the search results
+- `scripts/check-search.ts`: Checks that known queries return their page on a running server
+- `docs/search-index.md`: Settings of the AI Search instance, and what to do when a page is missing from the results
 
 ## Development commands
 
 - Run `bun tsc --noEmit` to validate TypeScript without emitting files.
 - Run `bun run lint:fix` at the end of a task.
 - Run `bun run dev` to start the local Cloudflare Worker.
+- Run `bun run check:search [endpoint]` after a change to the search or its index. It takes about two minutes because of the rate limit.
 - Run `bun wrangler types` to update types after wrangler is updated.
 
 ## Runtime and configuration

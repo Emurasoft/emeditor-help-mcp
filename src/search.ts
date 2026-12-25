@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
 import { getItemPath, toWebURL } from './paths';
+import { cleanTitle, headingTitle, pathLanguage, queryLanguages, titleBoost } from './ranking';
 import { isRateLimited, SEARCH_RETRY_AFTER_SECONDS } from './rateLimit';
 import { toolError, toErrorMessage } from './toolError';
 
 const SNIPPET_MAX_CHARS = 300;
 const SNIPPET_MIN_BREAK_CHARS = 200;
-const MAX_SEARCH_CHUNKS = 20;
+// The most that AI Search returns. The pages exist in five languages, so one page can take many of these.
+const MAX_SEARCH_CHUNKS = 50;
 const MAX_SEARCH_RESULTS = 10;
 const ELLIPSIS = '…';
 const INVALID_QUERY_MESSAGE =
@@ -15,6 +17,7 @@ const INVALID_QUERY_MESSAGE =
 const SearchResultSchema = z.object({
 	id: z.string(),
 	score: z.number().describe('Higher score = better match'),
+	title: z.string().optional().describe('Title of the page.'),
 	path: z.string().describe('Path of the page. Pass this to read_page.'),
 	web_url: z.string().describe('URL of the page on help.emeditor.com.'),
 	snippet: z.string().describe('Short excerpt of the matched text.'),
@@ -26,7 +29,8 @@ const SearchResponse = z.object({
 
 type SearchResult = z.infer<typeof SearchResultSchema>;
 type SearchChunk = AiSearchSearchResponse['chunks'][number];
-type SelectedPage = { chunk: SearchChunk; path: string };
+type Page = { path: string; chunk: SearchChunk; title: string | null };
+type RankedPage = Page & { score: number };
 
 const collapseWhitespace = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
@@ -40,8 +44,15 @@ const truncateAtWordBoundary = (text: string): string => {
 	return `${prefix.trimEnd()}${ELLIPSIS}`;
 };
 
+/** Keep the words of the Markdown and drop heading anchors, images, and link targets. */
+const stripMarkup = (text: string): string =>
+	text
+		.replace(/\[¶\]\([^)]*\)/g, '')
+		.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
+
 export const createSnippet = (text: string): string => {
-	const compact = collapseWhitespace(text);
+	const compact = collapseWhitespace(stripMarkup(text));
 	if (compact.length <= SNIPPET_MAX_CHARS) {
 		return compact;
 	}
@@ -49,33 +60,62 @@ export const createSnippet = (text: string): string => {
 	return truncateAtWordBoundary(compact);
 };
 
-const selectPages = (chunks: SearchChunk[]): SelectedPage[] => {
-	const seenPaths = new Set<string>();
-	const selected: SelectedPage[] = [];
+const chunkTitle = (chunk: SearchChunk): string | null => {
+	const title = chunk.item.metadata?.['title'];
+	if (typeof title === 'string' && title.trim() !== '') {
+		return cleanTitle(title);
+	}
+
+	return headingTitle(chunk.text);
+};
+
+/** One entry per page, with its best chunk and the title found in any of its chunks. */
+const groupByPage = (chunks: SearchChunk[]): Page[] => {
+	const pages = new Map<string, Page>();
 	const sorted = [...chunks].sort((a, b) => b.score - a.score);
 
 	for (const chunk of sorted) {
 		const path = getItemPath(chunk.item.key);
-		if (seenPaths.has(path)) {
-			continue;
-		}
-
-		seenPaths.add(path);
-		selected.push({ chunk, path });
-		if (selected.length === MAX_SEARCH_RESULTS) {
-			break;
+		const page = pages.get(path);
+		if (page === undefined) {
+			pages.set(path, { path, chunk, title: chunkTitle(chunk) });
+		} else {
+			page.title ??= chunkTitle(chunk);
 		}
 	}
 
-	return selected;
+	return [...pages.values()];
 };
 
-const toSearchResult = (page: SelectedPage): SearchResult => ({
-	id: page.chunk.id,
-	score: page.chunk.score,
-	path: page.path,
-	web_url: toWebURL(page.path),
-	snippet: createSnippet(page.chunk.text),
+/** Pages in the language of the query, or every page when that language has none. */
+const preferQueryLanguage = (query: string, pages: Page[]): Page[] => {
+	const languages = queryLanguages(query);
+	const matching = pages.filter(({ path }) => languages.includes(pathLanguage(path) ?? ''));
+	if (matching.length === 0) {
+		return pages;
+	}
+
+	return matching;
+};
+
+const rankPage = (query: string, page: Page): RankedPage => ({
+	...page,
+	score: page.chunk.score * titleBoost(query, page.title ?? ''),
+});
+
+const selectPages = (query: string, chunks: SearchChunk[]): RankedPage[] =>
+	preferQueryLanguage(query, groupByPage(chunks))
+		.map((page) => rankPage(query, page))
+		.sort((a, b) => b.score - a.score)
+		.slice(0, MAX_SEARCH_RESULTS);
+
+const toSearchResult = ({ chunk, path, score, title }: RankedPage): SearchResult => ({
+	id: chunk.id,
+	score,
+	...(title === null ? {} : { title }),
+	path,
+	web_url: toWebURL(path),
+	snippet: createSnippet(chunk.text),
 });
 
 export const search = async (searchInstance: AiSearchInstance, query: string): Promise<SearchResult[]> => {
@@ -89,7 +129,7 @@ export const search = async (searchInstance: AiSearchInstance, query: string): P
 		},
 	});
 
-	return selectPages(result.chunks).map(toSearchResult);
+	return selectPages(query, result.chunks).map(toSearchResult);
 };
 
 export const registerSearch = (

@@ -11,14 +11,15 @@ type ChunkOptions = {
 	score: number;
 	text: string;
 	key: string;
+	title?: string;
 };
 
-const makeChunk = ({ id = 'chunk', score, text, key }: ChunkOptions): SearchChunk => ({
+const makeChunk = ({ id = 'chunk', score, text, key, title }: ChunkOptions): SearchChunk => ({
 	id,
 	type: 'text',
 	score,
 	text,
-	item: { key },
+	item: { key, ...(title === undefined ? {} : { metadata: { title } }) },
 });
 
 const createInstance = (calls: SearchParams[], chunks: SearchChunk[]): AiSearchInstance =>
@@ -33,7 +34,7 @@ const expectedParams = (query: string): SearchParams => ({
 	query,
 	ai_search_options: {
 		retrieval: {
-			max_num_results: 20,
+			max_num_results: 50,
 			return_on_failure: false,
 		},
 	},
@@ -100,6 +101,11 @@ describe('createSnippet', () => {
 	test('leaves text of exactly 300 characters unchanged', () => {
 		const text = 'a'.repeat(300);
 		expect(createSnippet(text)).toBe(text);
+	});
+
+	test('keeps the words of links and drops anchors, images, and link targets', () => {
+		const text = '# Fast View[¶](#fast-view "Link")\n![icon](a.webp)See [the page](../b.html).';
+		expect(createSnippet(text)).toBe('# Fast View See the page.');
 	});
 
 	test('cuts at a space at or after 200 characters', () => {
@@ -209,6 +215,68 @@ describe('search', () => {
 		const instance = createInstance(calls, []);
 
 		expect(await search(instance, 'x')).toEqual([]);
+	});
+});
+
+describe('search ranking', () => {
+	const site = 'https://help.emeditor.com';
+
+	test('puts the page whose title matches the query first', async () => {
+		const instance = createInstance(
+			[],
+			[
+				makeChunk({
+					id: 'longer',
+					score: 0.7,
+					text: 'a',
+					key: `${site}/en/cmd/file/save_close_desktop`,
+					title: 'Save and Close All (Current Desktop Only) command – EmEditor Help',
+				}),
+				makeChunk({
+					id: 'exact',
+					score: 0.65,
+					text: 'b',
+					key: `${site}/en/cmd/file/close_desktop`,
+					title: 'Close All (Current Desktop Only) command – EmEditor Help',
+				}),
+			],
+		);
+
+		const content = await search(instance, 'Close All (Current Desktop Only)');
+
+		expect(content.map((item) => item.id)).toEqual(['exact', 'longer']);
+		expect(content[0]?.title).toBe('Close All (Current Desktop Only) command');
+	});
+
+	test('takes the title from the heading of any chunk of the page', async () => {
+		const instance = createInstance(
+			[],
+			[
+				makeChunk({ id: 'other', score: 0.6, text: '# Compare', key: `${site}/en/cmd/diff/` }),
+				makeChunk({ id: 'body', score: 0.55, text: 'body', key: `${site}/en/howto/mcp/` }),
+				makeChunk({ id: 'head', score: 0.5, text: '# EmEditor MCP Servers', key: `${site}/en/howto/mcp/` }),
+			],
+		);
+
+		const [first] = await search(instance, 'MCP servers');
+
+		expect(first).toMatchObject({ id: 'body', title: 'EmEditor MCP Servers', path: '/en/howto/mcp/index.md' });
+	});
+
+	test('returns only pages in the language of the query', async () => {
+		const chunks = [
+			makeChunk({ id: 'zh', score: 0.9, text: 'a', key: `${site}/zh-tw/macro/a` }),
+			makeChunk({ id: 'ja', score: 0.8, text: 'b', key: `${site}/ja/macro/a` }),
+			makeChunk({ id: 'en', score: 0.7, text: 'c', key: `${site}/en/macro/a` }),
+		];
+		const idsFor = async (query: string): Promise<string[]> =>
+			(await search(createInstance([], chunks), query)).map((item) => item.id);
+
+		expect(await idsFor('LineNumbersZeroBase')).toEqual(['en']);
+		expect(await idsFor('行番号のプロパティ')).toEqual(['ja']);
+		expect(await idsFor('行番號')).toEqual(['zh', 'ja']);
+		// No Korean page matched, so the other languages are better than nothing.
+		expect(await idsFor('줄 번호')).toEqual(['zh', 'ja', 'en']);
 	});
 });
 

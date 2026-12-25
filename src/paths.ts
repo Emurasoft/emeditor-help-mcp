@@ -97,10 +97,23 @@ export const toWebURL = (path: string): string => {
 	return `${HELP_SITE_URL}${normalizedPath}`;
 };
 
+const FILE_EXTENSION_PATTERN = /\.[^/]*$/;
+
+/** The page path of an indexed item, whose key is a page URL with or without `.html`. */
 export const getItemPath = (url: string): string => {
+	let path: string;
 	try {
-		return toMarkdownPath(new URL(url).pathname);
+		path = new URL(url).pathname;
 	} catch {
-		return toMarkdownPath(withLeadingSlash(url));
+		path = withLeadingSlash(url);
 	}
+
+	if (path.endsWith('/')) {
+		return `${path}index.md`;
+	}
+	if (!FILE_EXTENSION_PATTERN.test(path)) {
+		return `${path}.md`;
+	}
+
+	return toMarkdownPath(path);
 };
