@@ -44,12 +44,15 @@ const truncateAtWordBoundary = (text: string): string => {
 	return `${prefix.trimEnd()}${ELLIPSIS}`;
 };
 
-/** Keep the words of the Markdown and drop heading anchors, images, and link targets. */
+/**
+ * Keep the words of the Markdown and drop heading anchors, images, and link targets. Link text can have
+ * brackets, escaped or in pairs: Japanese pages have both `[\[検索\] ページ](...)` and `[[検索] ページ](...)`.
+ */
 const stripMarkup = (text: string): string =>
 	text
 		.replace(/\[¶\]\([^)]*\)/g, '')
-		.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
+		.replace(/!\[(?:\\.|\[[^\]]*\]|[^[\]\\])*\]\([^)]*\)/g, '')
+		.replace(/(?<!\\)\[((?:\\.|\[[^\]]*\]|[^[\]\\])*)\]\([^)]*\)/g, '$1');
 
 export const createSnippet = (text: string): string => {
 	const compact = collapseWhitespace(stripMarkup(text));

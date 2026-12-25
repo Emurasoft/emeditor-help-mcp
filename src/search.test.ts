@@ -108,6 +108,16 @@ describe('createSnippet', () => {
 		expect(createSnippet(text)).toBe('# Fast View See the page.');
 	});
 
+	test('drops the target of a link whose text has escaped brackets', () => {
+		const text = String.raw`# \[行を結合\] コマンド: [\[ファイルを分割\] コマンド](split%5Fto%5Ffiles.html) を参照`;
+		expect(createSnippet(text)).toBe(String.raw`# \[行を結合\] コマンド: \[ファイルを分割\] コマンド を参照`);
+	});
+
+	test('drops the target of a link whose text has a pair of brackets', () => {
+		const text = '- [カスタマイズ] の ![[構成の選択]](a.webp)[[スニペット] ページ](/ja/dlg/customize/snippets/)を追加';
+		expect(createSnippet(text)).toBe('- [カスタマイズ] の [スニペット] ページを追加');
+	});
+
 	test('cuts at a space at or after 200 characters', () => {
 		const snippet = createSnippet(`${'a'.repeat(210)} ${'b'.repeat(200)}`);
 
