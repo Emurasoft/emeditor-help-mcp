@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
 import { getItemPath, toWebURL } from './paths';
-import { cleanTitle, headingTitle, pathLanguage, queryLanguages, titleBoost } from './ranking';
+import { cleanTitle, headingTitle, pathLanguage, queryLanguages, sourceWeight, titleBoost } from './ranking';
 import { isRateLimited, SEARCH_RETRY_AFTER_SECONDS } from './rateLimit';
 import { toolError, toErrorMessage } from './toolError';
 
@@ -78,7 +78,7 @@ const groupByPage = (chunks: SearchChunk[]): Page[] => {
 	const sorted = [...chunks].sort((a, b) => b.score - a.score);
 
 	for (const chunk of sorted) {
-		const path = getItemPath(chunk.item.key);
+		const path = getItemPath(chunk.item);
 		const page = pages.get(path);
 		if (page === undefined) {
 			pages.set(path, { path, chunk, title: chunkTitle(chunk) });
@@ -103,7 +103,7 @@ const preferQueryLanguage = (query: string, pages: Page[]): Page[] => {
 
 const rankPage = (query: string, page: Page): RankedPage => ({
 	...page,
-	score: page.chunk.score * titleBoost(query, page.title ?? ''),
+	score: page.chunk.score * titleBoost(query, page.title ?? '') * sourceWeight(page.path),
 });
 
 const selectPages = (query: string, chunks: SearchChunk[]): RankedPage[] =>

@@ -1,4 +1,5 @@
-const LANGUAGE_PREFIX_PATTERN = /^\/([^/]+)\//;
+import { locatePage } from './paths';
+
 const TITLE_SUFFIX_PATTERN = /\s+[–—]\s+EmEditor\s+\S+$/;
 const HEADING_PATTERN = /^#\s+(.+)$/m;
 const HEADING_ANCHOR_PATTERN = /\[¶\]\([^)]*\)/g;
@@ -19,6 +20,10 @@ const PAGE_KIND_PATTERN = /\s+(?:command|page|dialog box|plug-in)$/i;
 const PARTIAL_TITLE_WEIGHT = 1;
 const EXACT_TITLE_WEIGHT = 2;
 
+// Low enough that a help page wins when both sites match about equally, and high enough that a page
+// of emeditor.com whose title is the query wins over help pages that match a part of it.
+const SITE_SCORE_WEIGHT = 0.75;
+
 /**
  * Languages of the help pages that can answer the query, judged by its script.
  * Han characters without kana or Hangul can be Japanese or either Chinese.
@@ -37,7 +42,24 @@ export const queryLanguages = (query: string): readonly string[] => {
 	return ['en'];
 };
 
-export const pathLanguage = (path: string): string | null => LANGUAGE_PREFIX_PATTERN.exec(path)?.[1] ?? null;
+/** Language of a page. emeditor.com has its Japanese pages in the folder `jp`, not `ja`. */
+export const pathLanguage = (path: string): string | null => {
+	const { language } = locatePage(path);
+	if (language === 'jp') {
+		return 'ja';
+	}
+
+	return language;
+};
+
+/** Factor for the score of a page that puts help pages before similar pages of emeditor.com. */
+export const sourceWeight = (path: string): number => {
+	if (locatePage(path).source === 'emeditor-site') {
+		return SITE_SCORE_WEIGHT;
+	}
+
+	return 1;
+};
 
 /** Remove the site name that every HTML title ends with. */
 export const cleanTitle = (title: string): string => title.trim().replace(TITLE_SUFFIX_PATTERN, '');

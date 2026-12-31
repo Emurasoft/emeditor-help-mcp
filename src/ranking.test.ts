@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanTitle, headingTitle, pathLanguage, queryLanguages, titleBoost, titleSimilarity } from './ranking';
+import {
+	cleanTitle,
+	headingTitle,
+	pathLanguage,
+	queryLanguages,
+	sourceWeight,
+	titleBoost,
+	titleSimilarity,
+} from './ranking';
 
 describe('queryLanguages', () => {
 	test('reads the language from the script of the query', () => {
@@ -14,9 +22,21 @@ describe('queryLanguages', () => {
 });
 
 describe('pathLanguage', () => {
-	test('returns the first segment', () => {
-		expect(pathLanguage('/zh-cn/cmd/index.md')).toBe('zh-cn');
-		expect(pathLanguage('/index.md')).toBeNull();
+	test('returns the language folder of a page', () => {
+		expect(pathLanguage('/help-pages/zh-cn/cmd/index.md')).toBe('zh-cn');
+		expect(pathLanguage('/emeditor-site/ko/faq.md')).toBe('ko');
+		expect(pathLanguage('/help-pages/index.md')).toBeNull();
+	});
+
+	test('names the Japanese folder of emeditor.com like that of the help pages', () => {
+		expect(pathLanguage('/emeditor-site/jp/faq.md')).toBe('ja');
+	});
+});
+
+describe('sourceWeight', () => {
+	test('lowers only the pages of emeditor.com', () => {
+		expect(sourceWeight('/help-pages/en/cmd/index.md')).toBe(1);
+		expect(sourceWeight('/emeditor-site/en/faq.md')).toBeLessThan(1);
 	});
 });
 

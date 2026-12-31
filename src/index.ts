@@ -5,6 +5,8 @@ import { registerReadPage } from './readPage';
 import { handleRateLimit } from './rateLimit';
 import { registerSearch } from './search';
 
+const SEARCH_INSTANCE = 'emeditor-search';
+
 const createServer = (): McpServer =>
 	new McpServer(
 		{
@@ -48,7 +50,7 @@ export default {
 		return createMcpHandler(() => {
 			const server = createServer();
 			registerReadPage(server, pageCache);
-			registerSearch(server, env.AI_SEARCH.get('emeditor-help-search'), env.SEARCH_RATE_LIMITER, ip);
+			registerSearch(server, env.AI_SEARCH.get(SEARCH_INSTANCE), env.SEARCH_RATE_LIMITER, ip);
 			return server;
 		})(req, env, ctx);
 	},
