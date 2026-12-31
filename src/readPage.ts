@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
 import { pageContentSchema, type PageCache, type PageContent } from './pageCache';
-import { getMarkdownURL, normalizePagePath, PAGE_PATH_GUIDANCE, toWebURL } from './paths';
+import { getMarkdownURL, locatePage, normalizePagePath, PAGE_PATH_GUIDANCE, toWebURL } from './paths';
 import { toErrorMessage, toolError } from './toolError';
 
 const ReadPageResponse = z.object({
@@ -19,14 +19,27 @@ const isTimeoutError = (error: unknown): boolean => {
 };
 
 const unexpectedResponseMessage = (path: string): string =>
-	`Unexpected response from the help site while reading page: ${path}.`;
+	`Unexpected response from the site while reading page: ${path}.`;
 
-const describeHelpSiteError = (response: Response, path: string): string => {
+const describeSiteError = (response: Response, path: string): string => {
 	if (response.status === 404) {
 		return `Page not found: ${path}. ${PAGE_PATH_GUIDANCE}`;
 	}
 
-	return `Help site returned ${response.status} ${response.statusText} while reading page: ${path}.`;
+	return `The site returned ${response.status} ${response.statusText} while reading page: ${path}.`;
+};
+
+/**
+ * Point the root-relative links and images of an emeditor.com page at its site. read_page would take
+ * such a path for a help page. The links of help pages stay as they are, because read_page accepts them.
+ */
+const resolveLinks = (path: string, markdown: string): string => {
+	const { source, origin } = locatePage(path);
+	if (source === 'help-pages') {
+		return markdown;
+	}
+
+	return markdown.replace(/\]\(\/(?!\/)/g, `](${origin}/`);
 };
 
 export const readPage = async (path: string, cache: PageCache): Promise<PageContent> => {
@@ -51,13 +64,13 @@ export const readPage = async (path: string, cache: PageCache): Promise<PageCont
 			throw new Error(`Reading the page timed out: ${path}. Try again later.`, { cause: error });
 		}
 
-		throw new Error(`Could not reach the help site while reading page: ${path}. ${toErrorMessage(error)}`, {
+		throw new Error(`Could not reach the site while reading page: ${path}. ${toErrorMessage(error)}`, {
 			cause: error,
 		});
 	}
 
 	if (!response.ok) {
-		throw new Error(describeHelpSiteError(response, path));
+		throw new Error(describeSiteError(response, path));
 	}
 
 	const contentType = response.headers.get('content-type') ?? '';
@@ -66,7 +79,7 @@ export const readPage = async (path: string, cache: PageCache): Promise<PageCont
 	}
 
 	const content: PageContent = {
-		text: await response.text(),
+		text: resolveLinks(path, await response.text()),
 		web_url: toWebURL(path),
 	};
 	await cache.set(url, content);
@@ -78,12 +91,12 @@ export const registerReadPage = (server: McpServer, cache: PageCache): void => {
 		'read_page',
 		{
 			title: 'Read page',
-			description: 'Read the contents of a help page',
+			description: 'Read the contents of an EmEditor help page or emeditor.com page',
 			inputSchema: z.object({
 				path: z
 					.string()
 					.describe(
-						'Path of the help page, as returned in the "path" field of a search result (for example "/en/features/merge_cells.md"). A https://help.emeditor.com page URL is also accepted.',
+						'Path of the page, as returned in the "path" field of a search result (for example "/help-pages/en/features/merge_cells.md"). The URL of a help.emeditor.com or emeditor.com page is also accepted.',
 					),
 			}),
 			outputSchema: ReadPageResponse,
