@@ -186,7 +186,9 @@ describe('search', () => {
 			},
 		]);
 	});
+});
 
+describe('search result order', () => {
 	test('sorts unique pages by score descending', async () => {
 		const calls: SearchParams[] = [];
 		const instance = createInstance(calls, [
