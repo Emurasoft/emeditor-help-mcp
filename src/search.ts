@@ -18,8 +18,10 @@ const SearchResultSchema = z.object({
 	id: z.string(),
 	score: z.number().describe('Higher score = better match'),
 	title: z.string().optional().describe('Title of the page.'),
-	path: z.string().describe('Path of the page. Pass this to read_page.'),
-	web_url: z.string().describe('URL of the page on help.emeditor.com.'),
+	path: z
+		.string()
+		.describe('Path of the page. It starts with the site: /help-pages/ or /emeditor-site/. Pass this to read_page.'),
+	web_url: z.string().describe('URL of the page on help.emeditor.com or emeditor.com.'),
 	snippet: z.string().describe('Short excerpt of the matched text.'),
 });
 
@@ -145,9 +147,10 @@ export const registerSearch = (
 		'search',
 		{
 			title: 'Search',
-			description: 'Search EmEditor help pages. Returns one result per page with a short text snippet.',
+			description:
+				'Search the EmEditor help pages and the FAQ and feature pages of emeditor.com. Returns one result per page with a short text snippet. Help pages are ranked first when both sites match.',
 			inputSchema: z.object({
-				query: z.string().describe('Search keywords for EmEditor help, for example "merge cells".'),
+				query: z.string().describe('Search keywords, for example "merge cells".'),
 			}),
 			outputSchema: SearchResponse,
 			annotations: {
