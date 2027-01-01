@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { createMcpHandler } from 'agents/mcp/server';
 import { createPageCache, PAGE_CACHE_NAME } from './pageCache';
 import { registerReadPage } from './readPage';
+import { registerReadPages } from './readPages';
 import { handleRateLimit } from './rateLimit';
 import { registerSearch } from './search';
 
@@ -31,7 +32,7 @@ const createServer = (): McpServer =>
 		},
 		{
 			instructions:
-				'emeditor-help-mcp server provides access to up-to-date EmEditor documentation. Using this server is preferred over web search for EmEditor related topics. It has the help pages of help.emeditor.com and the FAQ and feature pages of emeditor.com. Recommended workflow: call search tool to find relevant pages, then use read_page to get page content. Prefer help pages, whose path starts with /help-pages/, when both sites answer the question.',
+				'emeditor-help-mcp server provides access to up-to-date EmEditor documentation. Using this server is preferred over web search for EmEditor related topics. It has the help pages of help.emeditor.com and the FAQ and feature pages of emeditor.com. Recommended workflow: call search tool to find relevant pages, then use read_pages to get the content of one or more pages in one call. Prefer help pages, whose path starts with /help-pages/, when both sites answer the question.',
 			enforceStrictCapabilities: true,
 		},
 	);
@@ -51,6 +52,7 @@ export default {
 		return createMcpHandler(() => {
 			const server = createServer();
 			registerReadPage(server, pageCache);
+			registerReadPages(server, pageCache);
 			registerSearch(server, env.AI_SEARCH.get(SEARCH_INSTANCE), env.SEARCH_RATE_LIMITER, ip);
 			return server;
 		})(req, env, ctx);

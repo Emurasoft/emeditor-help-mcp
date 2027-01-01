@@ -20,7 +20,7 @@ const SearchResultSchema = z.object({
 	title: z.string().optional().describe('Title of the page.'),
 	path: z
 		.string()
-		.describe('Path of the page. It starts with the site: /help-pages/ or /emeditor-site/. Pass this to read_page.'),
+		.describe('Path of the page. It starts with the site: /help-pages/ or /emeditor-site/. Pass this to read_pages.'),
 	web_url: z.string().describe('URL of the page on help.emeditor.com or emeditor.com.'),
 	snippet: z.string().describe('Short excerpt of the matched text.'),
 });
