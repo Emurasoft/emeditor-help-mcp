@@ -4,14 +4,16 @@ The `search` tool queries the Cloudflare AI Search instance `emeditor-search` (n
 
 | Folder           | Pages                                                                                                                | Uploaded by                                                                                                                       |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `help-pages/`    | Every page of help.emeditor.com                                                                                      | `bun run sync:search` in [emurasoft.github.io](https://github.com/Emurasoft/emurasoft.github.io), after a release tag is deployed |
+| `help-pages/`    | Pages of help.emeditor.com, without the pages that only repeat others                                                | `bun run sync:search` in [emurasoft.github.io](https://github.com/Emurasoft/emurasoft.github.io), after a release tag is deployed |
 | `emeditor-site/` | FAQ and feature pages of emeditor.com, without the version history, the pages that only list other pages, and German | `bun run sync:search` in `emeditor-site-new`, after every deploy of `main`                                                        |
 
 Each script uploads only the pages whose content changed and deletes the ones that are gone. It never changes the folder of the other. The section "AI Search index" in `docs/deployment.md` of each repository has the details.
 
+Both scripts leave out the pages that only list links, such as the command categories and the sections of the feature list. These hold the words of every page they link to, so they took the place of the page that has the answer. The help script also leaves out the old feature announcements, the glossary entries that only refer to another entry, the list of command IDs, and the list of toolbar buttons. `read_pages` can still read all of these, because it reads the site and not the index.
+
 ## Items
 
-An item's key is its page path without the leading slash, such as `help-pages/en/cmd/csv/combine_lines.md` or `emeditor-site/jp/faq.md`. The language folders are those of the site, so Japanese is `ja` in one and `jp` in the other.
+An item's key is its page path without the leading slash, such as `help-pages/en/cmd/csv/combine_lines.md` or `emeditor-site/jp/faq/csv-faq/how-can-i-disable-csv-detection.md`. The language folders are those of the site, so Japanese is `ja` in one and `jp` in the other.
 
 | Metadata       | Use                                                                                                                                                         |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -53,6 +55,7 @@ After a change to either value, run `bun run check:search`. Its cases cover both
 ## When a page is missing from the results
 
 1. Run `bun run check:search` to see whether only some pages are missing.
-2. Look at the last run of the deploy workflow in the repository that uploads the page. The upload is its last step, and a failure there does not undo the deploy. The next run completes it.
-3. Run `bun run sync:search --dry-run` in that repository, with a build of the deployed version. It lists the pages that differ from the index and changes nothing.
-4. Read the state of the index: `bun wrangler ai-search get emeditor-search` and `bun wrangler ai-search stats emeditor-search`. Pages that failed to index are uploaded again by the next run.
+2. Check that the page is not one of those that `scripts/lib/search-sync.ts` in the repository that uploads it leaves out.
+3. Look at the last run of the deploy workflow in the repository that uploads the page. The upload is its last step, and a failure there does not undo the deploy. The next run completes it.
+4. Run `bun run sync:search --dry-run` in that repository, with a build of the deployed version. It lists the pages that differ from the index and changes nothing.
+5. Read the state of the index: `bun wrangler ai-search get emeditor-search` and `bun wrangler ai-search stats emeditor-search`. Pages that failed to index are uploaded again by the next run.
