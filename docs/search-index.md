@@ -2,10 +2,10 @@
 
 The `search` tool queries the Cloudflare AI Search instance `emeditor-search` (namespace `default`). The instance has built-in storage and no data source: nothing crawls the sites, and it holds only the files that two other repositories upload. A deploy of this Worker does not change it.
 
-| Folder           | Pages                                                                                 | Uploaded by                                                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `help-pages/`    | Every page of help.emeditor.com                                                       | `bun run sync:search` in [emurasoft.github.io](https://github.com/Emurasoft/emurasoft.github.io), after a release tag is deployed |
-| `emeditor-site/` | FAQ and feature pages of emeditor.com, without the version history and without German | `bun run sync:search` in `emeditor-site-new`, after every deploy of `main`                                                        |
+| Folder           | Pages                                                                                                                | Uploaded by                                                                                                                       |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `help-pages/`    | Every page of help.emeditor.com                                                                                      | `bun run sync:search` in [emurasoft.github.io](https://github.com/Emurasoft/emurasoft.github.io), after a release tag is deployed |
+| `emeditor-site/` | FAQ and feature pages of emeditor.com, without the version history, the pages that only list other pages, and German | `bun run sync:search` in `emeditor-site-new`, after every deploy of `main`                                                        |
 
 Each script uploads only the pages whose content changed and deletes the ones that are gone. It never changes the folder of the other. The section "AI Search index" in `docs/deployment.md` of each repository has the details.
 
@@ -23,21 +23,32 @@ An item's key is its page path without the leading slash, such as `help-pages/en
 
 A change to the embedding model, the chunk size, the tokenizer, the search method, or the metadata fields indexes and bills every page again.
 
-| Setting                          | Value                                       | Reason                                                                     |
-| -------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------- |
-| Embedding model                  | `@cf/qwen/qwen3-embedding-0.6b`             |                                                                            |
-| Chunk size and overlap           | 1024 and 10                                 |                                                                            |
-| Vector search and keyword search | Both on, fusion `rrf`                       | Vector search alone does not find exact names such as `EEID_CLOSE_DESKTOP` |
-| Keyword tokenizer                | `trigram`                                   | `porter` cannot split Japanese and Chinese                                 |
-| Keyword match mode               | `or`                                        | With `and`, a question must have every word on the page                    |
-| Match threshold                  | 0.4                                         |                                                                            |
-| Custom metadata                  | `title`, `content_hash`, `page_path` (text) | See the table above                                                        |
+| Setting                          | Value                                       | Reason                                                                                                                                          |
+| -------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Embedding model                  | `@cf/qwen/qwen3-embedding-0.6b`             |                                                                                                                                                 |
+| Chunk size and overlap           | 1024 and 10                                 |                                                                                                                                                 |
+| Vector search and keyword search | Both on, fusion `rrf`                       | Vector search alone does not find exact names such as `EEID_CLOSE_DESKTOP`. The fusion only chooses the 50 chunks; the Worker scores them again |
+| Keyword tokenizer                | `trigram`                                   | `porter` cannot split Japanese and Chinese                                                                                                      |
+| Keyword match mode               | `or`                                        | With `and`, a question must have every word on the page                                                                                         |
+| Match threshold                  | 0.4                                         |                                                                                                                                                 |
+| Custom metadata                  | `title`, `content_hash`, `page_path` (text) | See the table above                                                                                                                             |
 
 Do not pause the instance. A paused instance refuses uploads, and the scripts fail.
 
 ## Ranking
 
-One query searches both folders, so the scores are comparable. The Worker raises the score of a page whose title matches the query, and then multiplies the score of an emeditor.com page by `SITE_SCORE_WEIGHT` in `src/ranking.ts`. After a change to it, run `bun run check:search`: its cases cover both sites.
+A search returns 50 chunks at most. In one search of the whole index, more than half of them were translations that the Worker had to drop, and the pages of one site pushed out those of the other. The Worker therefore searches each site on its own, with a filter on the `folder` of the query's language.
+
+1. `fuseRanks` ranks the chunks of both searches together by their vector score and by their keyword score, and adds `1 / (20 + rank)` for each. These two scores do not depend on the filter. The `score` that AI Search returns does, because it is relative to the best chunk of its own search.
+2. The score of a page whose title matches the query is raised.
+3. The score of an emeditor.com page is multiplied by `SITE_SCORE_WEIGHT`.
+
+The values in `src/ranking.ts` were chosen in January 2027 with 90 graded queries:
+
+- **Rank constant, 20.** With the usual 60, a chunk that both methods rank 30th beats the best chunk of one method. Values from 10 to 40 gave about the same results.
+- **Site weight, 0.85.** At 0.75, the feature page about a topic was often below plug-in messages and structures for the same topic. From 0.95, pages of emeditor.com come before help pages that answer equally well.
+
+After a change to either value, run `bun run check:search`. Its cases cover both sites, and some of them fail when the site weight is too low or too high.
 
 ## When a page is missing from the results
 

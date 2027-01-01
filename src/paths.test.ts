@@ -1,7 +1,22 @@
 import { describe, expect, test } from 'bun:test';
-import { getItemPath, getMarkdownURL, normalizePagePath, toWebURL } from './paths';
+import { getItemPath, getMarkdownURL, languageFolderFilters, normalizePagePath, toWebURL } from './paths';
 
 const helpSiteUrl = 'https://help.emeditor.com';
+
+describe('languageFolderFilters', () => {
+	test('covers the language folder of each site', () => {
+		expect(languageFolderFilters(['ja'])).toEqual([
+			{ $gte: 'help-pages/ja/', $lt: 'help-pages/ja0' },
+			{ $gte: 'emeditor-site/jp/', $lt: 'emeditor-site/jp0' },
+		]);
+	});
+
+	test('covers every folder from the first language to the last one', () => {
+		const [help] = languageFolderFilters(['ja', 'zh-cn', 'zh-tw']);
+
+		expect(help).toEqual({ $gte: 'help-pages/ja/', $lt: 'help-pages/zh-tw0' });
+	});
+});
 
 describe('getMarkdownURL', () => {
 	test('points a leaf page at its markdown asset', () => {

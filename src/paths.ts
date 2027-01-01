@@ -33,6 +33,34 @@ type PageLocation = {
 	path: string;
 };
 
+/** A filter for the `folder` of an indexed item, which AI Search takes from the item's key. */
+type FolderFilter = { $gte: string; $lt: string };
+
+/** emeditor.com has its Japanese pages in the folder `jp`, not `ja`. */
+const siteLanguageFolder = (language: string): string => {
+	if (language === 'ja') {
+		return 'jp';
+	}
+
+	return language;
+};
+
+// "0" comes right after "/", so the range ends after every folder inside the last one.
+const folderRange = (first: string, last: string): FolderFilter => ({ $gte: `${first}/`, $lt: `${last}0` });
+
+/**
+ * One filter for each site that covers the folders from the first language to the last one. The languages
+ * are in alphabetical order. AI Search has no "or", so a language between them is covered as well.
+ */
+export const languageFolderFilters = (languages: readonly [string, ...string[]]): FolderFilter[] => {
+	const [first] = languages;
+	const last = languages.at(-1) ?? first;
+	return [
+		folderRange(`${HELP_FOLDER}/${first}`, `${HELP_FOLDER}/${last}`),
+		folderRange(`${SITE_FOLDER}/${siteLanguageFolder(first)}`, `${SITE_FOLDER}/${siteLanguageFolder(last)}`),
+	];
+};
+
 const withLeadingSlash = (path: string): string => {
 	if (path.startsWith('/')) {
 		return path;

@@ -21,14 +21,22 @@ const PARTIAL_TITLE_WEIGHT = 1;
 const EXACT_TITLE_WEIGHT = 2;
 
 // Low enough that a help page wins when both sites match about equally, and high enough that a page
-// of emeditor.com whose title is the query wins over help pages that match a part of it.
-const SITE_SCORE_WEIGHT = 0.75;
+// of emeditor.com whose title is the query wins over help pages that match a part of it. A rank score
+// falls slowly, so a small change moves a page by many places: see docs/search-index.md.
+const SITE_SCORE_WEIGHT = 0.85;
+
+// The constant of reciprocal rank fusion. With the usual 60, a chunk that both methods rank 30th beats
+// the best chunk of one method, and weak matches of common words push out the page that answers.
+const RANK_FUSION_CONSTANT = 20;
+
+type QueryLanguages = readonly [string, ...string[]];
+type ScoredChunk = { score: number; scoring_details?: { vector_score?: number; keyword_score?: number } };
 
 /**
- * Languages of the help pages that can answer the query, judged by its script.
+ * Languages of the help pages that can answer the query, judged by its script, in alphabetical order.
  * Han characters without kana or Hangul can be Japanese or either Chinese.
  */
-export const queryLanguages = (query: string): readonly string[] => {
+export const queryLanguages = (query: string): QueryLanguages => {
 	if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(query)) {
 		return ['ja'];
 	}
@@ -59,6 +67,30 @@ export const sourceWeight = (path: string): number => {
 	}
 
 	return 1;
+};
+
+/**
+ * Score the chunks of several searches as if one search had found them all. The scores that AI Search
+ * returns are relative to the best chunk of their own search, but the vector and keyword scores are not.
+ */
+export const fuseRanks = <T extends ScoredChunk>(chunks: readonly T[]): T[] => {
+	const scores = new Map<T, number>();
+	for (const method of ['vector_score', 'keyword_score'] as const) {
+		const ranked = chunks
+			.flatMap((chunk) => {
+				const score = chunk.scoring_details?.[method];
+				if (score === undefined) {
+					return [];
+				}
+				return [{ chunk, score }];
+			})
+			.sort((a, b) => b.score - a.score);
+		for (const [index, { chunk }] of ranked.entries()) {
+			scores.set(chunk, (scores.get(chunk) ?? 0) + 1 / (RANK_FUSION_CONSTANT + index + 1));
+		}
+	}
+
+	return chunks.map((chunk) => ({ ...chunk, score: scores.get(chunk) ?? 0 }));
 };
 
 /** Remove the site name that every HTML title ends with. */

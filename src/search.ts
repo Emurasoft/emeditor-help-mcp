@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
-import { getItemPath, toWebURL } from './paths';
-import { cleanTitle, headingTitle, pathLanguage, queryLanguages, sourceWeight, titleBoost } from './ranking';
+import { getItemPath, languageFolderFilters, toWebURL } from './paths';
+import { cleanTitle, fuseRanks, headingTitle, pathLanguage, queryLanguages, sourceWeight, titleBoost } from './ranking';
 import { isRateLimited, SEARCH_RETRY_AFTER_SECONDS } from './rateLimit';
 import { toolError, toErrorMessage } from './toolError';
 
 const SNIPPET_MAX_CHARS = 300;
 const SNIPPET_MIN_BREAK_CHARS = 200;
-// The most that AI Search returns. The pages exist in five languages, so one page can take many of these.
+// The most that AI Search returns for one search.
 const MAX_SEARCH_CHUNKS = 50;
 const MAX_SEARCH_RESULTS = 10;
 const ELLIPSIS = '…';
@@ -92,15 +92,10 @@ const groupByPage = (chunks: SearchChunk[]): Page[] => {
 	return [...pages.values()];
 };
 
-/** Pages in the language of the query, or every page when that language has none. */
-const preferQueryLanguage = (query: string, pages: Page[]): Page[] => {
+/** The folder filters of a search can cover a language that the query is not in. */
+const inQueryLanguage = (query: string, pages: Page[]): Page[] => {
 	const languages = queryLanguages(query);
-	const matching = pages.filter(({ path }) => languages.includes(pathLanguage(path) ?? ''));
-	if (matching.length === 0) {
-		return pages;
-	}
-
-	return matching;
+	return pages.filter(({ path }) => languages.includes(pathLanguage(path) ?? ''));
 };
 
 const rankPage = (query: string, page: Page): RankedPage => ({
@@ -109,7 +104,7 @@ const rankPage = (query: string, page: Page): RankedPage => ({
 });
 
 const selectPages = (query: string, chunks: SearchChunk[]): RankedPage[] =>
-	preferQueryLanguage(query, groupByPage(chunks))
+	inQueryLanguage(query, groupByPage(chunks))
 		.map((page) => rankPage(query, page))
 		.sort((a, b) => b.score - a.score)
 		.slice(0, MAX_SEARCH_RESULTS);
@@ -123,18 +118,28 @@ const toSearchResult = ({ chunk, path, score, title }: RankedPage): SearchResult
 	snippet: createSnippet(chunk.text),
 });
 
+/**
+ * Search each site on its own, in the language of the query. One search of the whole index would give
+ * most of its chunks to translations, and the pages of one site would push out those of the other.
+ */
 export const search = async (searchInstance: AiSearchInstance, query: string): Promise<SearchResult[]> => {
-	const result = await searchInstance.search({
-		query,
-		ai_search_options: {
-			retrieval: {
-				max_num_results: MAX_SEARCH_CHUNKS,
-				return_on_failure: false,
-			},
-		},
-	});
+	const responses = await Promise.all(
+		languageFolderFilters(queryLanguages(query)).map((folder) =>
+			searchInstance.search({
+				query,
+				ai_search_options: {
+					retrieval: {
+						max_num_results: MAX_SEARCH_CHUNKS,
+						return_on_failure: false,
+						filters: { folder },
+					},
+				},
+			}),
+		),
+	);
+	const chunks = fuseRanks(responses.flatMap((response) => response.chunks));
 
-	return selectPages(query, result.chunks).map(toSearchResult);
+	return selectPages(query, chunks).map(toSearchResult);
 };
 
 export const registerSearch = (
