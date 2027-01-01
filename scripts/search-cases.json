@@ -99,7 +99,7 @@
 	},
 	{
 		"query": "multiple selection editing",
-		"expected": ["/help-pages/en/features/multiple_selection_editing.md"],
+		"expected": ["/emeditor-site/en/text-editor-features/coding/multiple-selection-editing.md"],
 		"within": 1
 	}
 ]
