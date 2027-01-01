@@ -13,7 +13,7 @@ const LEFT_OUT_MESSAGE = `Page left out: the response reached its limit of ${MAX
 const PageResultSchema = z.object({
 	path: z.string().describe('Path of the page, as given in the request.'),
 	text: z.string().optional().describe('Full text of the page. Missing when the page has an error.'),
-	web_url: z.string().optional().describe('URL of the page on help.emeditor.com.'),
+	web_url: z.string().optional().describe('URL of the page on help.emeditor.com or emeditor.com.'),
 	error: z.string().optional().describe('Why the page is not in the response.'),
 });
 
@@ -61,7 +61,7 @@ export const registerReadPages = (server: McpServer, cache: PageCache): void => 
 		'read_pages',
 		{
 			title: 'Read pages',
-			description: `Read the contents of one or more EmEditor help pages in one call. The response has at most ${MAX_TOTAL_KB} KB of page text. Pages that do not fit are left out and have an error; request them in another call.`,
+			description: `Read the contents of one or more EmEditor help pages or emeditor.com pages in one call. The response has at most ${MAX_TOTAL_KB} KB of page text. Pages that do not fit are left out and have an error; request them in another call.`,
 			inputSchema: z.object({
 				paths: z
 					.array(z.string().describe(PAGE_PATH_DESCRIPTION))

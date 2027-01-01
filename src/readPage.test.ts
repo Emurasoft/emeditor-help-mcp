@@ -157,6 +157,29 @@ describe('readPage', () => {
 	});
 });
 
+describe('readPage links', () => {
+	const text =
+		'[Fast View](/text-editor-features/fast-view/) ![a](/media/a.webp) [b](https://x.com/) [c](//x.com) [d](#e)';
+
+	test('points the links of an emeditor.com page at its site', async () => {
+		const captured = stubFetch(pageResponse(text));
+
+		const content = await readPage('/emeditor-site/jp/faq.md', createFakeCache());
+
+		expect(captured.url).toBe('https://jp.emeditor.com/faq.md');
+		expect(content).toEqual({
+			text: '[Fast View](https://jp.emeditor.com/text-editor-features/fast-view/) ![a](https://jp.emeditor.com/media/a.webp) [b](https://x.com/) [c](//x.com) [d](#e)',
+			web_url: 'https://jp.emeditor.com/faq/',
+		});
+	});
+
+	test('keeps the links of a help page', async () => {
+		stubFetch(pageResponse(text));
+
+		expect((await readPage('/help-pages/en/cmd/index.md', createFakeCache())).text).toBe(text);
+	});
+});
+
 describe('readPage errors', () => {
 	test('rejects a missing page with search guidance', async () => {
 		stubFetch(new Response('not found', { status: 404, statusText: 'Not Found' }));
@@ -170,7 +193,7 @@ describe('readPage errors', () => {
 		stubFetch(new Response('<html></html>', { headers: { 'content-type': 'text/html' } }));
 
 		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', createFakeCache()))).toBe(
-			'Unexpected response from the help site while reading page: ja/cmd/csv/combine_lines.md.',
+			'Unexpected response from the site while reading page: ja/cmd/csv/combine_lines.md.',
 		);
 	});
 
@@ -178,15 +201,15 @@ describe('readPage errors', () => {
 		stubFetch(new Response('boom', { status: 500, statusText: 'Internal Server Error' }));
 
 		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', createFakeCache()))).toBe(
-			'Help site returned 500 Internal Server Error while reading page: ja/cmd/csv/combine_lines.md.',
+			'The site returned 500 Internal Server Error while reading page: ja/cmd/csv/combine_lines.md.',
 		);
 	});
 
-	test('explains an unreachable help site', async () => {
+	test('explains an unreachable site', async () => {
 		stubRejectingFetch(new Error('network down'));
 
 		expect(await rejectionMessage(readPage('ja/cmd/csv/combine_lines.md', createFakeCache()))).toBe(
-			'Could not reach the help site while reading page: ja/cmd/csv/combine_lines.md. network down',
+			'Could not reach the site while reading page: ja/cmd/csv/combine_lines.md. network down',
 		);
 	});
 });
@@ -203,7 +226,7 @@ describe('registerReadPage', () => {
 		expect(result.content).toEqual([
 			{
 				type: 'text',
-				text: 'Page not found: /ja/cmd/csv/combine_lines.md. Use the search tool to find a valid page path.',
+				text: 'Page not found: /help-pages/ja/cmd/csv/combine_lines.md. Use the search tool to find a valid page path.',
 			},
 		]);
 	});
@@ -236,6 +259,21 @@ describe('registerReadPage', () => {
 		await handler()({ path: '/ja/cmd/csv/' });
 
 		expect(captured.url).toBe(`${helpSiteUrl}/ja/cmd/csv.md`);
+	});
+
+	test('reads the same page for a path with and without the source folder', async () => {
+		const { server, handler } = createServerStub();
+		registerReadPage(server, createFakeCache());
+
+		const urls: (string | null)[] = [];
+		for (const path of ['/en/cmd/csv/combine_lines.md', '/help-pages/en/cmd/csv/combine_lines.md']) {
+			const captured = stubFetch(pageResponse());
+			// oxlint-disable-next-line no-await-in-loop -- each call has its own stub
+			await handler()({ path });
+			urls.push(captured.url);
+		}
+
+		expect(urls).toEqual(Array(2).fill(`${helpSiteUrl}/en/cmd/csv/combine_lines.md`));
 	});
 
 	test('rejects a URL from another host without fetching', async () => {

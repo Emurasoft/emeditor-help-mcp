@@ -128,6 +128,24 @@ describe('registerReadPages', () => {
 		expect(result.content).toEqual([{ type: 'text', text: JSON.stringify({ content }) }]);
 	});
 
+	test('reads a help page and a website page in one call', async () => {
+		const siteUrl = 'https://www.emeditor.com';
+		stubPages({
+			[`${helpSiteUrl}/en/a.md`]: { text: 'page a' },
+			[`${siteUrl}/faq/b.md`]: { text: '[c](/faq/c/)' },
+		});
+
+		const result = await registerHandler()({ paths: ['/help-pages/en/a.md', '/emeditor-site/en/faq/b.md'] });
+
+		expect(result.isError).toBe(false);
+		expect(result.structuredContent).toEqual({
+			content: [
+				{ path: '/help-pages/en/a.md', text: 'page a', web_url: `${helpSiteUrl}/en/a` },
+				{ path: '/emeditor-site/en/faq/b.md', text: `[c](${siteUrl}/faq/c/)`, web_url: `${siteUrl}/faq/b/` },
+			],
+		});
+	});
+
 	test('returns the other pages when some cannot be read', async () => {
 		stubPages({ [`${helpSiteUrl}/en/a.md`]: { text: 'page a' } });
 
@@ -140,7 +158,7 @@ describe('registerReadPages', () => {
 			content: [
 				{
 					path: '/en/missing.md',
-					error: 'Page not found: /en/missing.md. Use the search tool to find a valid page path.',
+					error: 'Page not found: /help-pages/en/missing.md. Use the search tool to find a valid page path.',
 				},
 				{
 					path: 'https://example.com/en/a',
@@ -161,11 +179,11 @@ describe('registerReadPages', () => {
 			content: [
 				{
 					path: '/en/a.md',
-					error: 'Page not found: /en/a.md. Use the search tool to find a valid page path.',
+					error: 'Page not found: /help-pages/en/a.md. Use the search tool to find a valid page path.',
 				},
 				{
 					path: '/en/b.md',
-					error: 'Page not found: /en/b.md. Use the search tool to find a valid page path.',
+					error: 'Page not found: /help-pages/en/b.md. Use the search tool to find a valid page path.',
 				},
 			],
 		});

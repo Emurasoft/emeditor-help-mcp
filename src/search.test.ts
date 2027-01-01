@@ -143,23 +143,23 @@ describe('search', () => {
 	test('maps chunks to one result per page with snippets', async () => {
 		const calls: SearchParams[] = [];
 		const instance = createInstance(calls, [
-			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'https://help.emeditor.com/a/b.html' }),
-			makeChunk({ id: 'b', score: 0.5, text: 'second', key: 'c/d.html' }),
+			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'help-pages/a/b.md' }),
+			makeChunk({ id: 'b', score: 0.5, text: 'second', key: 'help-pages/c/d.md' }),
 		]);
 
 		const content = await search(instance, 'merge cells');
 
 		expect(calls).toEqual([expectedParams('merge cells')]);
 		expect(content).toEqual([
-			{ id: 'a', score: 0.9, path: '/a/b.md', web_url: 'https://help.emeditor.com/a/b', snippet: 'first' },
-			{ id: 'b', score: 0.5, path: '/c/d.md', web_url: 'https://help.emeditor.com/c/d', snippet: 'second' },
+			{ id: 'a', score: 0.9, path: '/help-pages/a/b.md', web_url: 'https://help.emeditor.com/a/b', snippet: 'first' },
+			{ id: 'b', score: 0.5, path: '/help-pages/c/d.md', web_url: 'https://help.emeditor.com/c/d', snippet: 'second' },
 		]);
 	});
 
 	test('returns a trailing-slash url for a section page', async () => {
 		const instance = createInstance(
 			[],
-			[makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'https://help.emeditor.com/en/cmd/index.html' })],
+			[makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'help-pages/en/cmd/index.md' })],
 		);
 
 		const [result] = await search(instance, 'x');
@@ -170,23 +170,31 @@ describe('search', () => {
 	test('keeps the highest-scoring chunk for a repeated page', async () => {
 		const calls: SearchParams[] = [];
 		const instance = createInstance(calls, [
-			makeChunk({ id: 'low', score: 0.4, text: 'low text', key: 'https://help.emeditor.com/a/b.html' }),
-			makeChunk({ id: 'high', score: 0.9, text: 'high text', key: '/a/b.html' }),
+			makeChunk({ id: 'low', score: 0.4, text: 'low text', key: 'help-pages/a/b.md' }),
+			makeChunk({ id: 'high', score: 0.9, text: 'high text', key: 'help-pages/a/b.md' }),
 		]);
 
 		const content = await search(instance, 'x');
 
 		expect(content).toEqual([
-			{ id: 'high', score: 0.9, path: '/a/b.md', web_url: 'https://help.emeditor.com/a/b', snippet: 'high text' },
+			{
+				id: 'high',
+				score: 0.9,
+				path: '/help-pages/a/b.md',
+				web_url: 'https://help.emeditor.com/a/b',
+				snippet: 'high text',
+			},
 		]);
 	});
+});
 
+describe('search result order', () => {
 	test('sorts unique pages by score descending', async () => {
 		const calls: SearchParams[] = [];
 		const instance = createInstance(calls, [
-			makeChunk({ id: 'c', score: 0.2, text: 'c', key: '/c.html' }),
-			makeChunk({ id: 'a', score: 0.8, text: 'a', key: '/a.html' }),
-			makeChunk({ id: 'b', score: 0.5, text: 'b', key: '/b.html' }),
+			makeChunk({ id: 'c', score: 0.2, text: 'c', key: 'help-pages/c.md' }),
+			makeChunk({ id: 'a', score: 0.8, text: 'a', key: 'help-pages/a.md' }),
+			makeChunk({ id: 'b', score: 0.5, text: 'b', key: 'help-pages/b.md' }),
 		]);
 
 		const content = await search(instance, 'x');
@@ -197,8 +205,8 @@ describe('search', () => {
 	test('keeps input order for equal scores', async () => {
 		const calls: SearchParams[] = [];
 		const instance = createInstance(calls, [
-			makeChunk({ id: 'first', score: 0.5, text: 'first', key: '/first.html' }),
-			makeChunk({ id: 'second', score: 0.5, text: 'second', key: '/second.html' }),
+			makeChunk({ id: 'first', score: 0.5, text: 'first', key: 'help-pages/first.md' }),
+			makeChunk({ id: 'second', score: 0.5, text: 'second', key: 'help-pages/second.md' }),
 		]);
 
 		const content = await search(instance, 'x');
@@ -209,15 +217,20 @@ describe('search', () => {
 	test('returns at most ten pages', async () => {
 		const calls: SearchParams[] = [];
 		const chunks = Array.from({ length: 12 }, (_, index) =>
-			makeChunk({ id: `chunk-${index}`, score: (index + 1) / 12, text: `text ${index}`, key: `/page/${index}.html` }),
+			makeChunk({
+				id: `chunk-${index}`,
+				score: (index + 1) / 12,
+				text: `text ${index}`,
+				key: `help-pages/page/${index}.md`,
+			}),
 		);
 		const instance = createInstance(calls, chunks);
 
 		const content = await search(instance, 'x');
 
 		expect(content).toHaveLength(10);
-		expect(content[0]?.path).toBe('/page/11.md');
-		expect(content[9]?.path).toBe('/page/2.md');
+		expect(content[0]?.path).toBe('/help-pages/page/11.md');
+		expect(content[9]?.path).toBe('/help-pages/page/2.md');
 	});
 
 	test('returns an empty array when there are no chunks', async () => {
@@ -229,7 +242,7 @@ describe('search', () => {
 });
 
 describe('search ranking', () => {
-	const site = 'https://help.emeditor.com';
+	const help = 'help-pages';
 
 	test('puts the page whose title matches the query first', async () => {
 		const instance = createInstance(
@@ -239,14 +252,14 @@ describe('search ranking', () => {
 					id: 'longer',
 					score: 0.7,
 					text: 'a',
-					key: `${site}/en/cmd/file/save_close_desktop`,
+					key: `${help}/en/cmd/file/save_close_desktop.md`,
 					title: 'Save and Close All (Current Desktop Only) command – EmEditor Help',
 				}),
 				makeChunk({
 					id: 'exact',
 					score: 0.65,
 					text: 'b',
-					key: `${site}/en/cmd/file/close_desktop`,
+					key: `${help}/en/cmd/file/close_desktop.md`,
 					title: 'Close All (Current Desktop Only) command – EmEditor Help',
 				}),
 			],
@@ -262,22 +275,26 @@ describe('search ranking', () => {
 		const instance = createInstance(
 			[],
 			[
-				makeChunk({ id: 'other', score: 0.6, text: '# Compare', key: `${site}/en/cmd/diff/` }),
-				makeChunk({ id: 'body', score: 0.55, text: 'body', key: `${site}/en/howto/mcp/` }),
-				makeChunk({ id: 'head', score: 0.5, text: '# EmEditor MCP Servers', key: `${site}/en/howto/mcp/` }),
+				makeChunk({ id: 'other', score: 0.6, text: '# Compare', key: `${help}/en/cmd/diff/index.md` }),
+				makeChunk({ id: 'body', score: 0.55, text: 'body', key: `${help}/en/howto/mcp/index.md` }),
+				makeChunk({ id: 'head', score: 0.5, text: '# EmEditor MCP Servers', key: `${help}/en/howto/mcp/index.md` }),
 			],
 		);
 
 		const [first] = await search(instance, 'MCP servers');
 
-		expect(first).toMatchObject({ id: 'body', title: 'EmEditor MCP Servers', path: '/en/howto/mcp/index.md' });
+		expect(first).toMatchObject({
+			id: 'body',
+			title: 'EmEditor MCP Servers',
+			path: '/help-pages/en/howto/mcp/index.md',
+		});
 	});
 
 	test('returns only pages in the language of the query', async () => {
 		const chunks = [
-			makeChunk({ id: 'zh', score: 0.9, text: 'a', key: `${site}/zh-tw/macro/a` }),
-			makeChunk({ id: 'ja', score: 0.8, text: 'b', key: `${site}/ja/macro/a` }),
-			makeChunk({ id: 'en', score: 0.7, text: 'c', key: `${site}/en/macro/a` }),
+			makeChunk({ id: 'zh', score: 0.9, text: 'a', key: `${help}/zh-tw/macro/a.md` }),
+			makeChunk({ id: 'ja', score: 0.8, text: 'b', key: `${help}/ja/macro/a.md` }),
+			makeChunk({ id: 'en', score: 0.7, text: 'c', key: `${help}/en/macro/a.md` }),
 		];
 		const idsFor = async (query: string): Promise<string[]> =>
 			(await search(createInstance([], chunks), query)).map((item) => item.id);
@@ -287,6 +304,62 @@ describe('search ranking', () => {
 		expect(await idsFor('行番號')).toEqual(['zh', 'ja']);
 		// No Korean page matched, so the other languages are better than nothing.
 		expect(await idsFor('줄 번호')).toEqual(['zh', 'ja', 'en']);
+	});
+});
+
+describe('search across both sites', () => {
+	const help = 'help-pages';
+	const site = 'emeditor-site';
+
+	test('puts a help page before an emeditor.com page that matches as well', async () => {
+		const title = 'Large File Controller';
+		const instance = createInstance(
+			[],
+			[
+				makeChunk({ id: 'site', score: 0.7, text: 'a', key: `${site}/en/text-editor-features/controller.md`, title }),
+				makeChunk({ id: 'help', score: 0.7, text: 'b', key: `${help}/en/features/large_file_controller.md`, title }),
+			],
+		);
+
+		const content = await search(instance, title);
+
+		expect(content.map((item) => item.id)).toEqual(['help', 'site']);
+	});
+
+	test('puts an emeditor.com page first when its title is the query', async () => {
+		const instance = createInstance(
+			[],
+			[
+				makeChunk({ id: 'help', score: 0.7, text: 'a', key: `${help}/en/dlg/csv.md`, title: 'CSV page' }),
+				makeChunk({
+					id: 'site',
+					score: 0.7,
+					text: 'b',
+					key: `${site}/en/faq/csv-faq/detect.md`,
+					title: 'How do I disable CSV detection?',
+				}),
+			],
+		);
+
+		const [first] = await search(instance, 'disable CSV detection');
+
+		expect(first).toMatchObject({
+			id: 'site',
+			path: '/emeditor-site/en/faq/csv-faq/detect.md',
+			web_url: 'https://www.emeditor.com/faq/csv-faq/detect/',
+		});
+	});
+
+	test('finds the Japanese pages of emeditor.com for a Japanese query', async () => {
+		const instance = createInstance(
+			[],
+			[
+				makeChunk({ id: 'en', score: 0.9, text: 'a', key: `${help}/en/cmd/a.md` }),
+				makeChunk({ id: 'jp', score: 0.5, text: 'b', key: `${site}/jp/faq.md` }),
+			],
+		);
+
+		expect((await search(instance, 'よくある質問')).map((item) => item.id)).toEqual(['jp']);
 	});
 });
 
@@ -317,7 +390,7 @@ describe('registerSearch query validation', () => {
 		const { server, handler } = createServerStub();
 		const calls: SearchParams[] = [];
 		const instance = createInstance(calls, [
-			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'https://help.emeditor.com/a/b.html' }),
+			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'help-pages/a/b.md' }),
 		]);
 
 		registerSearch(server, instance, createLimiter(true), '1.2.3.4');
@@ -363,7 +436,7 @@ describe('registerSearch', () => {
 		const { server, handler } = createServerStub();
 		const calls: SearchParams[] = [];
 		const instance = createInstance(calls, [
-			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'https://help.emeditor.com/a/b.html' }),
+			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'help-pages/a/b.md' }),
 		]);
 
 		registerSearch(server, instance, createLimiter(true), '1.2.3.4');
@@ -374,7 +447,7 @@ describe('registerSearch', () => {
 				{
 					id: 'a',
 					score: 0.9,
-					path: '/a/b.md',
+					path: '/help-pages/a/b.md',
 					web_url: 'https://help.emeditor.com/a/b',
 					snippet: 'first',
 				},

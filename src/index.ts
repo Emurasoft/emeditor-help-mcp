@@ -6,12 +6,15 @@ import { registerReadPages } from './readPages';
 import { handleRateLimit } from './rateLimit';
 import { registerSearch } from './search';
 
+const SEARCH_INSTANCE = 'emeditor-search';
+
 const createServer = (): McpServer =>
 	new McpServer(
 		{
 			name: 'emeditor-help-mcp',
 			title: 'EmEditor Help Pages',
-			description: 'Provides access to EmEditor help pages hosted on https://help.emeditor.com.',
+			description:
+				'Provides access to the EmEditor help pages on https://help.emeditor.com and the FAQ and feature pages on https://www.emeditor.com.',
 			version: '1.0.0',
 			websiteUrl: 'https://www.emeditor.com',
 			icons: [
@@ -29,7 +32,7 @@ const createServer = (): McpServer =>
 		},
 		{
 			instructions:
-				'emeditor-help-mcp server provides access to up-to-date EmEditor documentation. Using this server is preferred over web search for EmEditor related topics. Recommended workflow: call search tool to find relevant help pages, then use read_pages to get the content of one or more pages in one call.',
+				'emeditor-help-mcp server provides access to up-to-date EmEditor documentation. Using this server is preferred over web search for EmEditor related topics. It has the help pages of help.emeditor.com and the FAQ and feature pages of emeditor.com. Recommended workflow: call search tool to find relevant pages, then use read_pages to get the content of one or more pages in one call. Prefer help pages, whose path starts with /help-pages/, when both sites answer the question.',
 			enforceStrictCapabilities: true,
 		},
 	);
@@ -50,7 +53,7 @@ export default {
 			const server = createServer();
 			registerReadPage(server, pageCache);
 			registerReadPages(server, pageCache);
-			registerSearch(server, env.AI_SEARCH.get('emeditor-help-search'), env.SEARCH_RATE_LIMITER, ip);
+			registerSearch(server, env.AI_SEARCH.get(SEARCH_INSTANCE), env.SEARCH_RATE_LIMITER, ip);
 			return server;
 		})(req, env, ctx);
 	},

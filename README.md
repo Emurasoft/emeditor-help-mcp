@@ -1,6 +1,6 @@
 # EmEditor Help Pages MCP server
 
-The EmEditor Help Pages MCP server (MCP server name `emeditor-help-mcp`) provides access to EmEditor help pages hosted at `https://help.emeditor.com`. It has tools for searching for help pages and for reading one or more help pages at once.
+The EmEditor Help Pages MCP server (MCP server name `emeditor-help-mcp`) provides access to the EmEditor help pages at `https://help.emeditor.com` and to the FAQ and feature pages at `https://www.emeditor.com`. It has tools for searching for pages and for reading one or more pages at once. Help pages come first in the search results when both sites match.
 
 When you use this MCP server with your AI app, the AI is able to answer EmEditor-related questions more accurately than an internet-wide search tool.
 
@@ -59,7 +59,7 @@ Once the MCP connector is enabled for your app, try asking an EmEditor-related q
 
 > What is Chat with AI for EmEditor?
 
-While generating a response, the app may show a message indicating that the AI is using the EmEditor Help Pages connector to retrieve information. The response should include accurate, up-to-date information on the topic, sourced directly from the help pages.
+While generating a response, the app may show a message indicating that the AI is using the EmEditor Help Pages connector to retrieve information. The response should include accurate, up-to-date information on the topic, sourced directly from the help pages and the EmEditor website.
 
 ## Development
 

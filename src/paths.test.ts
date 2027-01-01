@@ -47,96 +47,72 @@ describe('toWebURL', () => {
 });
 
 describe('getItemPath', () => {
-	test('converts an absolute html URL to a markdown path', () => {
-		expect(getItemPath('https://help.emeditor.com/ja/cmd/csv/combine_lines.html')).toBe('/ja/cmd/csv/combine_lines.md');
+	test('adds a leading slash to the key', () => {
+		expect(getItemPath({ key: 'help-pages/en/howto/mcp/index.md' })).toBe('/help-pages/en/howto/mcp/index.md');
 	});
 
-	test('converts an index html URL to an index markdown path', () => {
-		expect(getItemPath('https://help.emeditor.com/en/dlg/configurations/index.html')).toBe(
-			'/en/dlg/configurations/index.md',
-		);
-	});
+	test('prefers the full path in the metadata to a shortened key', () => {
+		const item = {
+			key: 'emeditor-site/en/faq/file-faq/i-want-to-1a2b3c4d.md',
+			metadata: { page_path: 'emeditor-site/en/faq/file-faq/i-want-to-open-a-file.md' },
+		};
 
-	test('converts the extensionless URLs of the sitemap', () => {
-		expect(getItemPath('https://help.emeditor.com/en/howto/file/file_fast_view')).toBe(
-			'/en/howto/file/file_fast_view.md',
-		);
-		expect(getItemPath('https://help.emeditor.com/en/howto/mcp/')).toBe('/en/howto/mcp/index.md');
-	});
-
-	test('drops the query from an absolute URL', () => {
-		// Current behavior: URL.pathname excludes the query.
-		expect(getItemPath('https://help.emeditor.com/ja/cmd/csv/combine_lines.html?x=1')).toBe(
-			'/ja/cmd/csv/combine_lines.md',
-		);
-	});
-
-	test('converts relative and leading-slash paths', () => {
-		expect(getItemPath('ja/cmd/csv/combine_lines.html')).toBe('/ja/cmd/csv/combine_lines.md');
-		expect(getItemPath('/ja/cmd/csv/combine_lines.html')).toBe('/ja/cmd/csv/combine_lines.md');
-	});
-
-	test('is case-sensitive about the extension', () => {
-		expect(getItemPath('https://help.emeditor.com/ja/cmd/csv/combine_lines.HTML')).toBe(
-			'/ja/cmd/csv/combine_lines.HTML',
-		);
-	});
-
-	test('does not strip .html when a relative path has a query', () => {
-		// Current behavior: the fallback branch only matches a trailing .html,
-		// so this is asymmetric with the absolute URL case above.
-		expect(getItemPath('/ja/cmd/csv/combine_lines.html?x=1')).toBe('/ja/cmd/csv/combine_lines.html?x=1');
+		expect(getItemPath(item)).toBe('/emeditor-site/en/faq/file-faq/i-want-to-open-a-file.md');
 	});
 });
 
 describe('normalizePagePath', () => {
-	test('keeps a canonical search-result path unchanged', () => {
-		expect(normalizePagePath('/ja/cmd/csv/combine_lines.md')).toBe('/ja/cmd/csv/combine_lines.md');
+	test('reads a path without a source folder as a help page', () => {
+		expect(normalizePagePath('/ja/cmd/csv/combine_lines.md')).toBe('/help-pages/ja/cmd/csv/combine_lines.md');
 	});
 
 	test('adds a leading slash', () => {
-		expect(normalizePagePath('ja/cmd/csv/combine_lines.md')).toBe('/ja/cmd/csv/combine_lines.md');
+		expect(normalizePagePath('ja/cmd/csv/combine_lines.md')).toBe('/help-pages/ja/cmd/csv/combine_lines.md');
 	});
 
 	test('converts an html path to markdown', () => {
-		expect(normalizePagePath('/ja/cmd/csv/combine_lines.html')).toBe('/ja/cmd/csv/combine_lines.md');
+		expect(normalizePagePath('/ja/cmd/csv/combine_lines.html')).toBe('/help-pages/ja/cmd/csv/combine_lines.md');
 	});
 
 	test('strips the help origin and converts an html page URL', () => {
 		expect(normalizePagePath('https://help.emeditor.com/ja/cmd/csv/combine_lines.html')).toBe(
-			'/ja/cmd/csv/combine_lines.md',
+			'/help-pages/ja/cmd/csv/combine_lines.md',
 		);
 		expect(normalizePagePath('http://help.emeditor.com/ja/cmd/csv/combine_lines.html')).toBe(
-			'/ja/cmd/csv/combine_lines.md',
+			'/help-pages/ja/cmd/csv/combine_lines.md',
 		);
 	});
 
 	test('turns a trailing slash into index.md', () => {
-		expect(normalizePagePath('/en/dlg/configurations/')).toBe('/en/dlg/configurations/index.md');
+		expect(normalizePagePath('/en/dlg/configurations/')).toBe('/help-pages/en/dlg/configurations/index.md');
 		expect(normalizePagePath('https://help.emeditor.com/en/dlg/configurations/')).toBe(
-			'/en/dlg/configurations/index.md',
+			'/help-pages/en/dlg/configurations/index.md',
 		);
 	});
 
 	test('turns the help origin into the root index page', () => {
-		expect(normalizePagePath('https://help.emeditor.com/')).toBe('/index.md');
-		expect(normalizePagePath('https://help.emeditor.com')).toBe('/index.md');
+		expect(normalizePagePath('https://help.emeditor.com/')).toBe('/help-pages/index.md');
+		expect(normalizePagePath('https://help.emeditor.com')).toBe('/help-pages/index.md');
 	});
 
 	test('adds .md to an extensionless path', () => {
-		expect(normalizePagePath('/en/features/plugins')).toBe('/en/features/plugins.md');
-		expect(normalizePagePath('https://help.emeditor.com/en/features/plugins')).toBe('/en/features/plugins.md');
+		expect(normalizePagePath('/en/features/plugins')).toBe('/help-pages/en/features/plugins.md');
+		expect(normalizePagePath('https://help.emeditor.com/en/features/plugins')).toBe(
+			'/help-pages/en/features/plugins.md',
+		);
 	});
 
 	test('strips a query and fragment', () => {
-		expect(normalizePagePath('/ja/cmd/csv/combine_lines.md?x=1#section')).toBe('/ja/cmd/csv/combine_lines.md');
+		expect(normalizePagePath('/ja/cmd/csv/combine_lines.md?x=1#section')).toBe(
+			'/help-pages/ja/cmd/csv/combine_lines.md',
+		);
 		expect(normalizePagePath('https://help.emeditor.com/ja/cmd/csv/combine_lines.html?x=1#section')).toBe(
-			'/ja/cmd/csv/combine_lines.md',
+			'/help-pages/ja/cmd/csv/combine_lines.md',
 		);
 	});
 
 	test('trims surrounding whitespace', () => {
-		expect(normalizePagePath('  /ja/cmd/csv/combine_lines.md  ')).toBe('/ja/cmd/csv/combine_lines.md');
+		expect(normalizePagePath('  /ja/cmd/csv/combine_lines.md  ')).toBe('/help-pages/ja/cmd/csv/combine_lines.md');
 	});
 
 	test('rejects a URL from another host', () => {
@@ -155,15 +131,67 @@ describe('normalizePagePath', () => {
 	});
 });
 
-describe('recorded live pair', () => {
-	const searchPath = '/ja/cmd/csv/combine_lines.md';
-	const recordedIndexKey = 'https://help.emeditor.com/ja/cmd/csv/combine_lines.html';
-	const recordedMarkdownURL = `${helpSiteUrl}/ja/cmd/csv/combine_lines.md`;
-	const recordedHelpURL = `${helpSiteUrl}/ja/cmd/csv/combine_lines`;
+describe('help pages of older search results', () => {
+	// Every form that read_page accepted before the paths had a source folder, with the page it fetched.
+	const forms = [
+		['/ja/cmd/csv/combine_lines.md', '/ja/cmd/csv/combine_lines.md'],
+		['ja/cmd/csv/combine_lines.md', '/ja/cmd/csv/combine_lines.md'],
+		['/ja/cmd/csv/combine_lines.html', '/ja/cmd/csv/combine_lines.md'],
+		['/ja/cmd/csv/combine_lines.md?x=1#section', '/ja/cmd/csv/combine_lines.md'],
+		['https://help.emeditor.com/ja/cmd/csv/combine_lines.html', '/ja/cmd/csv/combine_lines.md'],
+		['http://help.emeditor.com/ja/cmd/csv/combine_lines', '/ja/cmd/csv/combine_lines.md'],
+		['/en/features/plugins', '/en/features/plugins.md'],
+		['/en/dlg/configurations/', '/en/dlg/configurations.md'],
+		['/en/dlg/configurations/index.md', '/en/dlg/configurations.md'],
+		['/en/', '/en/index.md'],
+		['/zh-cn/index.md', '/zh-cn/index.md'],
+		['/index.md', '/index.md'],
+		['https://help.emeditor.com', '/index.md'],
+	];
 
-	test('maps the search path to the markdown asset and the help url', () => {
-		expect(getMarkdownURL(searchPath)).toBe(recordedMarkdownURL);
-		expect(toWebURL(searchPath)).toBe(recordedHelpURL);
-		expect(getItemPath(recordedIndexKey)).toBe(searchPath);
+	test.each(forms)('%s', (input, expected) => {
+		expect(getMarkdownURL(normalizePagePath(input))).toBe(`${helpSiteUrl}${expected}`);
+	});
+
+	test('is the same page with the source folder', () => {
+		expect(normalizePagePath('/help-pages/en/dlg/configurations/')).toBe('/help-pages/en/dlg/configurations/index.md');
+		expect(normalizePagePath('/en/dlg/configurations/')).toBe('/help-pages/en/dlg/configurations/index.md');
+	});
+});
+
+describe('emeditor.com pages', () => {
+	const hosts = [
+		['en', 'https://www.emeditor.com'],
+		['jp', 'https://jp.emeditor.com'],
+		['ko', 'https://ko.emeditor.com'],
+		['zh-cn', 'https://zh-cn.emeditor.com'],
+		['zh-tw', 'https://zh-tw.emeditor.com'],
+	];
+
+	test.each(hosts)('maps the paths and URLs of %s', (language, origin) => {
+		const path = `/emeditor-site/${language}/faq/csv-faq/detect.md`;
+
+		expect(getMarkdownURL(path)).toBe(`${origin}/faq/csv-faq/detect.md`);
+		expect(toWebURL(path)).toBe(`${origin}/faq/csv-faq/detect/`);
+		expect(normalizePagePath(path)).toBe(path);
+		expect(normalizePagePath(`${origin}/faq/csv-faq/detect/`)).toBe(path);
+		expect(normalizePagePath(`${origin}/faq/csv-faq/detect.md?x=1#section`)).toBe(path);
+	});
+
+	test('names a section page without index.md', () => {
+		expect(normalizePagePath('https://www.emeditor.com/faq/')).toBe('/emeditor-site/en/faq.md');
+		expect(normalizePagePath('emeditor-site/en/faq')).toBe('/emeditor-site/en/faq.md');
+	});
+
+	test('names the home page', () => {
+		expect(normalizePagePath('https://www.emeditor.com')).toBe('/emeditor-site/en/index.md');
+		expect(normalizePagePath('/emeditor-site/en')).toBe('/emeditor-site/en/index.md');
+		expect(toWebURL('/emeditor-site/en/index.md')).toBe('https://www.emeditor.com/');
+	});
+
+	test('rejects a language that is not searched', () => {
+		expect(() => normalizePagePath('/emeditor-site/de/faq.md')).toThrow('Invalid page path: /emeditor-site/de/faq.md.');
+		expect(() => normalizePagePath('/emeditor-site')).toThrow('Invalid page path: /emeditor-site.');
+		expect(() => normalizePagePath('https://de.emeditor.com/faq/')).toThrow('Invalid page path');
 	});
 });

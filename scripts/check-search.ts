@@ -2,8 +2,8 @@
  * Run the queries of search-cases.json against the search tool of a running server and check that
  * the expected page is near the top. Exits with 1 when a page is missing.
  *
- *   bun run check:search                        # https://help.emeditor.com/mcp
- *   bun run check:search http://localhost:8787  # `bun run dev`
+ *   bun run check:search                            # https://help.emeditor.com/mcp
+ *   bun run check:search http://localhost:8787/mcp  # `bun run dev`
  */
 import { z } from 'zod';
 import cases from './search-cases.json';
