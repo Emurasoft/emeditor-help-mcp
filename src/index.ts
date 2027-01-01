@@ -29,7 +29,7 @@ const createServer = (): McpServer =>
 		},
 		{
 			instructions:
-				'emeditor-help-mcp server provides access to up-to-date EmEditor documentation. Using this server is preferred over web search for EmEditor related topics. Recommended workflow: call search tool to find relevant help pages, then use read_page to get page content.',
+				'emeditor-help-mcp server provides access to up-to-date EmEditor documentation. Using this server is preferred over web search for EmEditor related topics. Recommended workflow: call search tool to find relevant help pages, then use read_pages to get the content of one or more pages in one call.',
 			enforceStrictCapabilities: true,
 		},
 	);

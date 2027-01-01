@@ -18,7 +18,7 @@ const SearchResultSchema = z.object({
 	id: z.string(),
 	score: z.number().describe('Higher score = better match'),
 	title: z.string().optional().describe('Title of the page.'),
-	path: z.string().describe('Path of the page. Pass this to read_page.'),
+	path: z.string().describe('Path of the page. Pass this to read_pages.'),
 	web_url: z.string().describe('URL of the page on help.emeditor.com.'),
 	snippet: z.string().describe('Short excerpt of the matched text.'),
 });

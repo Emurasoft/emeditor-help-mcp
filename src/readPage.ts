@@ -81,7 +81,7 @@ export const registerReadPage = (server: McpServer, cache: PageCache): void => {
 		'read_page',
 		{
 			title: 'Read page',
-			description: 'Read the contents of a help page',
+			description: 'Read the contents of a help page. Prefer read_pages, which reads one or more pages in one call.',
 			inputSchema: z.object({
 				path: z.string().describe(PAGE_PATH_DESCRIPTION),
 			}),
