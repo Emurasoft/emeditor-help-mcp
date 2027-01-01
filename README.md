@@ -1,6 +1,6 @@
 # EmEditor Help Pages MCP server
 
-The EmEditor Help Pages MCP server (MCP server name `emeditor-help-mcp`) provides access to EmEditor help pages hosted at `https://help.emeditor.com`. It has two tools: one for searching for a help page and another for reading a help page.
+The EmEditor Help Pages MCP server (MCP server name `emeditor-help-mcp`) provides access to EmEditor help pages hosted at `https://help.emeditor.com`. It has tools for searching for help pages and for reading one or more help pages at once.
 
 When you use this MCP server with your AI app, the AI is able to answer EmEditor-related questions more accurately than an internet-wide search tool.
 

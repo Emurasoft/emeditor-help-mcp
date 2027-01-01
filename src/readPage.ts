@@ -11,6 +11,9 @@ const ReadPageResponse = z.object({
 const userAgentString = 'emeditor-help-mcp';
 const FETCH_TIMEOUT_MS = 10_000;
 
+export const PAGE_PATH_DESCRIPTION =
+	'Path of the help page, as returned in the "path" field of a search result (for example "/en/cmd/csv/combine_lines.md"). A https://help.emeditor.com page URL is also accepted.';
+
 const isTimeoutError = (error: unknown): boolean => {
 	if (typeof error !== 'object' || error === null) {
 		return false;
@@ -78,13 +81,9 @@ export const registerReadPage = (server: McpServer, cache: PageCache): void => {
 		'read_page',
 		{
 			title: 'Read page',
-			description: 'Read the contents of a help page',
+			description: 'Read the contents of a help page. Prefer read_pages, which reads one or more pages in one call.',
 			inputSchema: z.object({
-				path: z
-					.string()
-					.describe(
-						'Path of the help page, as returned in the "path" field of a search result (for example "/en/features/merge_cells.md"). A https://help.emeditor.com page URL is also accepted.',
-					),
+				path: z.string().describe(PAGE_PATH_DESCRIPTION),
 			}),
 			outputSchema: ReadPageResponse,
 			annotations: {

@@ -6,6 +6,7 @@ This project is a Cloudflare Worker-based MCP server that provides tools to sear
 
 - `src/index.ts`: Contains server info
 - `src/readPage.ts`: Contains the `read_page` tool
+- `src/readPages.ts`: Contains the `read_pages` tool, which reads several pages with the functions of `src/readPage.ts`
 - `src/search.ts`: Contains the `search` tool
 - `src/ranking.ts`: Title and language rules that order the search results
 - `scripts/check-search.ts`: Checks that known queries return their page on a running server
@@ -23,6 +24,8 @@ This project is a Cloudflare Worker-based MCP server that provides tools to sear
 
 - This project runs as a Cloudflare Worker. Keep worker bindings and deployment settings in `wrangler.jsonc`.
 - `read_page` fetches Markdown from `https://help.emeditor.com/<lang>/<path>.md`, so reading documentation requires no authentication.
+- `read_pages` takes up to 10 paths and returns up to 64 KB of page text. A page that does not fit is left out whole, with an error that asks for another call. The first page that can be read is always returned.
+- Guidance for models, such as the server instructions and the search results, names only `read_pages`. `read_page` stays for existing clients.
 - The `AI_SEARCH`, `IP_RATE_LIMITER`, and `SEARCH_RATE_LIMITER` bindings are configured by Wrangler and should not be replaced with local hard-coded implementations.
 
 ## Project conventions
