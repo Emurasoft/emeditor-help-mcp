@@ -18,7 +18,7 @@ This project is a Cloudflare Worker-based MCP server that provides tools to sear
 - Run `bun tsc --noEmit` to validate TypeScript without emitting files.
 - Run `bun run lint:fix` at the end of a task.
 - Run `bun run dev` to start the local Cloudflare Worker.
-- Run `bun run check:search [endpoint]` after a change to the search or its index. It takes about two minutes because of the rate limit.
+- Run `bun run check:search [endpoint]` after a change to the search or its index. It takes about three minutes because of the rate limit.
 - Run `bun wrangler types` to update types after wrangler is updated.
 
 ## Runtime and configuration

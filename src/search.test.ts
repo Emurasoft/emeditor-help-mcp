@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod';
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { createSnippet, registerSearch, search } from './search';
 
@@ -17,28 +18,41 @@ type ChunkOptions = {
 const makeChunk = ({ id = 'chunk', score, text, key, title }: ChunkOptions): SearchChunk => ({
 	id,
 	type: 'text',
-	score,
+	score: 1,
 	text,
+	scoring_details: { vector_score: score },
 	item: { key, ...(title === undefined ? {} : { metadata: { title } }) },
 });
 
+/** An index that holds `chunks` and applies the folder filter of a search. */
 const createInstance = (calls: SearchParams[], chunks: SearchChunk[]): AiSearchInstance =>
 	({
 		search: async (params: SearchParams): Promise<AiSearchSearchResponse> => {
 			calls.push(params);
-			return { search_query: params.query, chunks };
+			const folder = params.ai_search_options?.retrieval?.filters?.['folder'];
+			const { $gte, $lt } = z.object({ $gte: z.string(), $lt: z.string() }).parse(folder);
+			return {
+				search_query: params.query,
+				chunks: chunks.filter(({ item }) => item.key >= $gte && item.key < $lt),
+			};
 		},
 	}) as unknown as AiSearchInstance;
 
-const expectedParams = (query: string): SearchParams => ({
+const expectedParams = (query: string, folder: { $gte: string; $lt: string }): SearchParams => ({
 	query,
 	ai_search_options: {
 		retrieval: {
 			max_num_results: 50,
 			return_on_failure: false,
+			filters: { folder },
 		},
 	},
 });
+
+const expectedCalls = (query: string): SearchParams[] => [
+	expectedParams(query, { $gte: 'help-pages/en/', $lt: 'help-pages/en0' }),
+	expectedParams(query, { $gte: 'emeditor-site/en/', $lt: 'emeditor-site/en0' }),
+];
 
 const createServerStub = (): { server: McpServer; handler: () => SearchHandler } => {
 	let handler: SearchHandler | undefined;
@@ -143,16 +157,28 @@ describe('search', () => {
 	test('maps chunks to one result per page with snippets', async () => {
 		const calls: SearchParams[] = [];
 		const instance = createInstance(calls, [
-			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'help-pages/a/b.md' }),
-			makeChunk({ id: 'b', score: 0.5, text: 'second', key: 'help-pages/c/d.md' }),
+			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'help-pages/en/b.md' }),
+			makeChunk({ id: 'b', score: 0.5, text: 'second', key: 'help-pages/en/d.md' }),
 		]);
 
 		const content = await search(instance, 'merge cells');
 
-		expect(calls).toEqual([expectedParams('merge cells')]);
+		expect(calls).toEqual(expectedCalls('merge cells'));
 		expect(content).toEqual([
-			{ id: 'a', score: 0.9, path: '/help-pages/a/b.md', web_url: 'https://help.emeditor.com/a/b', snippet: 'first' },
-			{ id: 'b', score: 0.5, path: '/help-pages/c/d.md', web_url: 'https://help.emeditor.com/c/d', snippet: 'second' },
+			{
+				id: 'a',
+				score: 1 / 21,
+				path: '/help-pages/en/b.md',
+				web_url: 'https://help.emeditor.com/en/b',
+				snippet: 'first',
+			},
+			{
+				id: 'b',
+				score: 1 / 22,
+				path: '/help-pages/en/d.md',
+				web_url: 'https://help.emeditor.com/en/d',
+				snippet: 'second',
+			},
 		]);
 	});
 
@@ -170,8 +196,8 @@ describe('search', () => {
 	test('keeps the highest-scoring chunk for a repeated page', async () => {
 		const calls: SearchParams[] = [];
 		const instance = createInstance(calls, [
-			makeChunk({ id: 'low', score: 0.4, text: 'low text', key: 'help-pages/a/b.md' }),
-			makeChunk({ id: 'high', score: 0.9, text: 'high text', key: 'help-pages/a/b.md' }),
+			makeChunk({ id: 'low', score: 0.4, text: 'low text', key: 'help-pages/en/b.md' }),
+			makeChunk({ id: 'high', score: 0.9, text: 'high text', key: 'help-pages/en/b.md' }),
 		]);
 
 		const content = await search(instance, 'x');
@@ -179,9 +205,9 @@ describe('search', () => {
 		expect(content).toEqual([
 			{
 				id: 'high',
-				score: 0.9,
-				path: '/help-pages/a/b.md',
-				web_url: 'https://help.emeditor.com/a/b',
+				score: 1 / 21,
+				path: '/help-pages/en/b.md',
+				web_url: 'https://help.emeditor.com/en/b',
 				snippet: 'high text',
 			},
 		]);
@@ -192,9 +218,9 @@ describe('search result order', () => {
 	test('sorts unique pages by score descending', async () => {
 		const calls: SearchParams[] = [];
 		const instance = createInstance(calls, [
-			makeChunk({ id: 'c', score: 0.2, text: 'c', key: 'help-pages/c.md' }),
-			makeChunk({ id: 'a', score: 0.8, text: 'a', key: 'help-pages/a.md' }),
-			makeChunk({ id: 'b', score: 0.5, text: 'b', key: 'help-pages/b.md' }),
+			makeChunk({ id: 'c', score: 0.2, text: 'c', key: 'help-pages/en/c.md' }),
+			makeChunk({ id: 'a', score: 0.8, text: 'a', key: 'help-pages/en/a.md' }),
+			makeChunk({ id: 'b', score: 0.5, text: 'b', key: 'help-pages/en/b.md' }),
 		]);
 
 		const content = await search(instance, 'x');
@@ -205,8 +231,8 @@ describe('search result order', () => {
 	test('keeps input order for equal scores', async () => {
 		const calls: SearchParams[] = [];
 		const instance = createInstance(calls, [
-			makeChunk({ id: 'first', score: 0.5, text: 'first', key: 'help-pages/first.md' }),
-			makeChunk({ id: 'second', score: 0.5, text: 'second', key: 'help-pages/second.md' }),
+			makeChunk({ id: 'first', score: 0.5, text: 'first', key: 'help-pages/en/first.md' }),
+			makeChunk({ id: 'second', score: 0.5, text: 'second', key: 'help-pages/en/second.md' }),
 		]);
 
 		const content = await search(instance, 'x');
@@ -221,7 +247,7 @@ describe('search result order', () => {
 				id: `chunk-${index}`,
 				score: (index + 1) / 12,
 				text: `text ${index}`,
-				key: `help-pages/page/${index}.md`,
+				key: `help-pages/en/${index}.md`,
 			}),
 		);
 		const instance = createInstance(calls, chunks);
@@ -229,8 +255,8 @@ describe('search result order', () => {
 		const content = await search(instance, 'x');
 
 		expect(content).toHaveLength(10);
-		expect(content[0]?.path).toBe('/help-pages/page/11.md');
-		expect(content[9]?.path).toBe('/help-pages/page/2.md');
+		expect(content[0]?.path).toBe('/help-pages/en/11.md');
+		expect(content[9]?.path).toBe('/help-pages/en/2.md');
 	});
 
 	test('returns an empty array when there are no chunks', async () => {
@@ -292,6 +318,7 @@ describe('search ranking', () => {
 
 	test('returns only pages in the language of the query', async () => {
 		const chunks = [
+			makeChunk({ id: 'ko', score: 0.95, text: 'd', key: `${help}/ko/macro/a.md` }),
 			makeChunk({ id: 'zh', score: 0.9, text: 'a', key: `${help}/zh-tw/macro/a.md` }),
 			makeChunk({ id: 'ja', score: 0.8, text: 'b', key: `${help}/ja/macro/a.md` }),
 			makeChunk({ id: 'en', score: 0.7, text: 'c', key: `${help}/en/macro/a.md` }),
@@ -301,9 +328,9 @@ describe('search ranking', () => {
 
 		expect(await idsFor('LineNumbersZeroBase')).toEqual(['en']);
 		expect(await idsFor('行番号のプロパティ')).toEqual(['ja']);
+		expect(await idsFor('줄 번호')).toEqual(['ko']);
+		// The folder range from Japanese to Chinese covers Korean as well.
 		expect(await idsFor('行番號')).toEqual(['zh', 'ja']);
-		// No Korean page matched, so the other languages are better than nothing.
-		expect(await idsFor('줄 번호')).toEqual(['zh', 'ja', 'en']);
 	});
 });
 
@@ -390,13 +417,13 @@ describe('registerSearch query validation', () => {
 		const { server, handler } = createServerStub();
 		const calls: SearchParams[] = [];
 		const instance = createInstance(calls, [
-			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'help-pages/a/b.md' }),
+			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'help-pages/en/b.md' }),
 		]);
 
 		registerSearch(server, instance, createLimiter(true), '1.2.3.4');
 		const result = await handler()({ query: '  merge cells  ' });
 
-		expect(calls).toEqual([expectedParams('merge cells')]);
+		expect(calls).toEqual(expectedCalls('merge cells'));
 		expect(result.isError).toBeUndefined();
 	});
 });
@@ -436,7 +463,7 @@ describe('registerSearch', () => {
 		const { server, handler } = createServerStub();
 		const calls: SearchParams[] = [];
 		const instance = createInstance(calls, [
-			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'help-pages/a/b.md' }),
+			makeChunk({ id: 'a', score: 0.9, text: 'first', key: 'help-pages/en/b.md' }),
 		]);
 
 		registerSearch(server, instance, createLimiter(true), '1.2.3.4');
@@ -446,9 +473,9 @@ describe('registerSearch', () => {
 			content: [
 				{
 					id: 'a',
-					score: 0.9,
-					path: '/help-pages/a/b.md',
-					web_url: 'https://help.emeditor.com/a/b',
+					score: 1 / 21,
+					path: '/help-pages/en/b.md',
+					web_url: 'https://help.emeditor.com/en/b',
 					snippet: 'first',
 				},
 			],

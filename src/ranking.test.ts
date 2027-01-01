@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
 	cleanTitle,
+	fuseRanks,
 	headingTitle,
 	pathLanguage,
 	queryLanguages,
@@ -37,6 +38,37 @@ describe('sourceWeight', () => {
 	test('lowers only the pages of emeditor.com', () => {
 		expect(sourceWeight('/help-pages/en/cmd/index.md')).toBe(1);
 		expect(sourceWeight('/emeditor-site/en/faq.md')).toBeLessThan(1);
+	});
+});
+
+describe('fuseRanks', () => {
+	test('ranks the chunks of separate searches together, whatever score each search gave them', () => {
+		const help = { id: 'help', score: 1, scoring_details: { vector_score: 0.5 } };
+		const site = { id: 'site', score: 0.6, scoring_details: { vector_score: 0.7 } };
+
+		const [first, second] = fuseRanks([help, site]);
+
+		expect(first).toMatchObject({ id: 'help', score: 1 / 22 });
+		expect(second).toMatchObject({ id: 'site', score: 1 / 21 });
+	});
+
+	test('adds the ranks of both methods', () => {
+		const chunk = { score: 1, scoring_details: { vector_score: 0.5, keyword_score: 12 } };
+
+		expect(fuseRanks([chunk])[0]?.score).toBeCloseTo(2 / 21);
+	});
+
+	test('puts the best chunk of one method before a chunk that both methods rank low', () => {
+		const best = { id: 'best', score: 0, scoring_details: { keyword_score: 100 } };
+		const others = Array.from({ length: 30 }, (_, index) => ({
+			id: `other-${index}`,
+			score: 0,
+			scoring_details: { vector_score: 1 - index / 100, keyword_score: 50 - index },
+		}));
+		const fused = fuseRanks([best, ...others]);
+		const scoreOf = (id: string): number => fused.find((chunk) => chunk.id === id)?.score ?? 0;
+
+		expect(scoreOf('best')).toBeGreaterThan(scoreOf('other-29'));
 	});
 });
 

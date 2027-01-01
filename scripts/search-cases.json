@@ -74,5 +74,32 @@
 			"/emeditor-site/en/faq/file-faq/i-want-to-double-click-on-a-file-in-file-explorer-to-open-it-with-emeditor-how-do-i-accomplish-this.md"
 		],
 		"within": 5
+	},
+	{
+		"query": "silent install msi",
+		"expected": [
+			"/emeditor-site/en/faq/installation-faq/how-can-i-install-emeditor-without-displaying-dialog-boxes.md"
+		],
+		"within": 5
+	},
+	{
+		"query": "autofill cells",
+		"expected": ["/emeditor-site/en/text-editor-features/powerful-csv-tools/autofill.md"],
+		"within": 3
+	},
+	{
+		"query": "restore workspace",
+		"expected": ["/emeditor-site/en/text-editor-features/user-experience/workspace-memory.md"],
+		"within": 4
+	},
+	{
+		"query": "how to remove duplicate lines",
+		"expected": ["/help-pages/en/howto/edit/edit_duplicates.md"],
+		"within": 1
+	},
+	{
+		"query": "multiple selection editing",
+		"expected": ["/help-pages/en/features/multiple_selection_editing.md"],
+		"within": 1
 	}
 ]
